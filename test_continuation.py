@@ -1,4 +1,4 @@
-"""Tests for next-word continuation and confidence-gated phrases."""
+"""Tests for next-word continuation, domain profiles, and engine controls."""
 
 from __future__ import annotations
 
@@ -6,7 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from continuation import NgramContinuation, ProfileRegistry
+from autocomplete import TrieIndex
+from continuation import (
+    DomainProfile,
+    NgramContinuation,
+    ProfileKey,
+    ProfileRegistry,
+    WritingAssistant,
+)
 from scripts.data_utils import write_gz_tsv
 
 
@@ -20,7 +27,7 @@ class ContinuationTests(unittest.TestCase):
 
     def make_profile(self, ngrams: list[str], phrases: list[str],
                      topic: str = "general", formality: str = "formal",
-                     informal_ngrams: list[str] | None = None):
+                     informal_ngrams: list[str] | None = None) -> DomainProfile:
         write_gz_tsv(self.data / "ngrams_formal.tsv.gz", ngrams)
         write_gz_tsv(
             self.data / "ngrams_informal.tsv.gz",
@@ -44,7 +51,7 @@ class ContinuationTests(unittest.TestCase):
             ["1\tcat\t100", "2\tthe cat\t100"], ["the cat sat\t100\t3"]
         )
         result = NgramContinuation(profile).suggest("the")
-        self.assertEqual(result.suggestions[0].continuation, "the cat sat")
+        self.assertEqual(result.suggestions[0].continuation, "cat sat")
 
     def test_long_context_promotes_suffix_phrase(self) -> None:
         profile = self.make_profile(
@@ -52,7 +59,14 @@ class ContinuationTests(unittest.TestCase):
         )
         result = NgramContinuation(profile).suggest("i want new running")
         self.assertEqual(result.suggestions[0].word, "shoes")
-        self.assertEqual(result.suggestions[0].continuation, "running shoes for men")
+        self.assertEqual(result.suggestions[0].continuation, "shoes for men")
+
+    def test_single_new_word_does_not_promote(self) -> None:
+        profile = self.make_profile(
+            ["2\tthe cat\t100"], ["the cat\t100\t2"]
+        )
+        result = NgramContinuation(profile).suggest("the")
+        self.assertIsNone(result.suggestions[0].continuation)
 
     def test_low_count_does_not_promote(self) -> None:
         profile = self.make_profile(
@@ -77,18 +91,37 @@ class ContinuationTests(unittest.TestCase):
         self.assertGreaterEqual(result.suggestions[0].confidence, 0.30)
         self.assertIsNone(result.suggestions[0].continuation)
 
+    def test_cross_corpus_phrase_ambiguity_blocks_promotion(self) -> None:
+        profile = self.make_profile(
+            ["2\trunning shoes\t100"],
+            [
+                "running shoes for men\t60\t4",
+                "running shoes for women\t60\t4",
+                "running shoes for kids\t60\t4",
+                "running shoes for beginners\t60\t4",
+            ],
+        )
+        result = NgramContinuation(profile).suggest("running", k=1)
+        self.assertIsNone(result.suggestions[0].continuation)
+
     def test_context_window_is_capped(self) -> None:
         profile = self.make_profile(["1\tcat\t100"], [])
         context = " ".join(f"w{i}" for i in range(15))
         result = NgramContinuation(profile).suggest(context)
         self.assertEqual(result.context_length, 12)
 
-    def test_topic_terms_boost_candidates(self) -> None:
+    def test_topic_terms_and_style_lexicon_boost_candidates(self) -> None:
         profile = self.make_profile(
             ["2\tthe go\t20", "2\tthe api\t12"], [], topic="technology"
         )
         result = NgramContinuation(profile).suggest("the", k=2)
         self.assertEqual(result.suggestions[0].word, "api")
+
+        formal_profile = self.make_profile(
+            ["2\tit go\t15", "2\tit therefore\t12"], [], formality="formal"
+        )
+        formal_res = NgramContinuation(formal_profile).suggest("it", k=2)
+        self.assertEqual(formal_res.suggestions[0].word, "therefore")
 
     def test_coverage_confidence_and_formality(self) -> None:
         self.make_profile(
@@ -99,21 +132,43 @@ class ContinuationTests(unittest.TestCase):
         registry = ProfileRegistry(self.data)
         formal = NgramContinuation(registry.get("general", "formal")).suggest("dear")
         informal = NgramContinuation(registry.get("general", "informal")).suggest("dear")
-        self.assertEqual(formal.profile, "general:formal")
-        self.assertAlmostEqual(formal.coverage, 0.5)
+        self.assertEqual(formal.profile, ProfileKey("general", "formal"))
+        self.assertAlmostEqual(formal.coverage, 1.0)
         self.assertAlmostEqual(formal.suggestions[0].confidence, 0.6)
         self.assertEqual(formal.suggestions[0].source, "ngram:2")
         self.assertEqual(informal.suggestions[0].word, "buddy")
 
-    def test_profile_validation_and_topic_terms(self) -> None:
+    def test_direct_domain_profile_and_validation(self) -> None:
         self.make_profile(["1\tcat\t100"], [])
-        registry = ProfileRegistry(self.data)
+        direct = DomainProfile("technology", "formal", self.data)
+        self.assertIn("api", direct.terms)
         with self.assertRaises(ValueError):
-            registry.get("unknown", "formal")
+            DomainProfile("unknown", "formal", self.data)
         with self.assertRaises(ValueError):
-            registry.get("general", "unknown")
-        tech = registry.get("technology", "formal")
-        self.assertIn("api", tech.terms)
+            DomainProfile("general", "unknown", self.data)
+
+    def test_writing_assistant_controls(self) -> None:
+        self.make_profile(["2\tthe cat\t100"], ["the cat sat\t100\t3"])
+        trie = TrieIndex([("apple", 0.9), ("apply", 0.5)], k=5)
+        assistant = WritingAssistant(trie, ProfileRegistry(self.data))
+
+        cur = assistant.suggest(q="ap", scope="current-only", presentation="ghost")
+        self.assertEqual([s.text for s in cur.suggestions], ["apple", "apply"])
+        self.assertEqual(cur.suggestions[0].source, "trie")
+        self.assertIsNotNone(cur.work_saved_pct)
+
+        empty_cur = assistant.suggest(q="", context="the", scope="current-only")
+        self.assertEqual(empty_cur.suggestions, [])
+
+        nxt = assistant.suggest(q="", context="the", scope="include-next", presentation="popup")
+        self.assertEqual(nxt.suggestions[0].text, "cat sat")
+        self.assertEqual(nxt.suggestions[0].source, "ngram:2")
+        self.assertAlmostEqual(nxt.coverage, 1.0)
+
+        with self.assertRaises(ValueError):
+            assistant.suggest(q="ap", scope="bad")
+        with self.assertRaises(ValueError):
+            assistant.suggest(q="ap", presentation="bad")
 
 
 if __name__ == "__main__":
