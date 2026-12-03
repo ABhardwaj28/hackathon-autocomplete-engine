@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from pathlib import Path
 
+import autocomplete
 from autocomplete import (
     TrieIndex,
     brute_force,
-    generate_dataset,
     load_dataset,
 )
 
@@ -70,13 +69,10 @@ class AutocompleteTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual([word for word, _ in actual], ["apricot", "apple"])
 
-    def test_deterministic_dataset_generation(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            first = Path(tmp) / "first.tsv"
-            second = Path(tmp) / "second.tsv"
-            generate_dataset(out_file=first)
-            generate_dataset(out_file=second)
-            self.assertEqual(first.read_bytes(), second.read_bytes())
+    def test_bundled_dataset_is_immutable(self) -> None:
+        # The old MD5 generator no longer exists; the bundled file is authoritative.
+        self.assertFalse(hasattr(autocomplete, "generate_dataset"))
+        self.assertTrue(Path("data/words_popularity.tsv").exists())
 
     def test_deterministic_index_rebuild(self) -> None:
         second = TrieIndex(self.records, k=5)

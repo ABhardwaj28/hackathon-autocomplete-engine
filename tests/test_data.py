@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 import sys
@@ -10,26 +9,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from scripts.data_utils import MAX_TOTAL_BYTES, sha256_file
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 GENERATED = DATA / "generated"
 BUILD_SCRIPT = ROOT / "scripts" / "build_data.py"
-MAX_BYTES = 50 * 1024 * 1024
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 class DataPipelineTests(unittest.TestCase):
     def test_bundled_data_size_budget(self) -> None:
         files = [DATA / "words_popularity.tsv", *sorted(GENERATED.glob("*"))]
         total = sum(path.stat().st_size for path in files if path.is_file())
-        self.assertLessEqual(total, MAX_BYTES, f"bundled data is {total} bytes")
+        self.assertLessEqual(total, MAX_TOTAL_BYTES, f"bundled data is {total} bytes")
 
     def test_manifest_matches_outputs(self) -> None:
         manifest = json.loads((GENERATED / "manifest.json").read_text(encoding="utf-8"))
@@ -53,8 +45,24 @@ class DataPipelineTests(unittest.TestCase):
         for required in (
             "dwyl/english-words", "wordfreq", "Wikipedia", "OpenSubtitles",
             "MDN Web Docs", "Stack Exchange", "krishnadubeyyy",
+            "Unlicense", "Apache-2.0", "CC-BY-SA", "MIT", "CC BY 4.0",
         ):
             self.assertIn(required, notice)
+
+        manifest = json.loads((GENERATED / "manifest.json").read_text(encoding="utf-8"))
+        source_tokens = {
+            "words_alpha": "dwyl/english-words",
+            "wikipedia": "Wikipedia",
+            "mdn": "MDN Web Docs",
+            "stackexchange": "Stack Exchange",
+            "subtitle": "OpenSubtitles",
+            "suggestions": "krishnadubeyyy",
+        }
+        for filename in manifest["sources"]:
+            token = next((value for key, value in source_tokens.items()
+                          if key in filename), None)
+            self.assertIsNotNone(token, f"unattributed source file: {filename}")
+            self.assertIn(token, notice)
 
     def test_rebuild_is_byte_identical(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -63,7 +71,7 @@ class DataPipelineTests(unittest.TestCase):
             result = subprocess.run(
                 [
                     sys.executable, str(BUILD_SCRIPT),
-                    "--raw-dir", str(DATA / "raw"),
+                    "--raw-dir", str(DATA / "pinned"),
                     "--output-dir", str(out),
                     "--notice", str(notice),
                 ],

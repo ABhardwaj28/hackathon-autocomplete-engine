@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
-import hashlib
 import json
 import re
 import shutil
@@ -23,8 +22,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-# Keep the bundled product data under this limit.
-MAX_TOTAL_BYTES = 50 * 1024 * 1024
+from data_utils import MAX_TOTAL_BYTES, rank_by_score, sha256_file
 
 BASE_WORDS_URL = "https://raw.githubusercontent.com/dwyl/english-words/master/words_alpha.txt"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
@@ -78,17 +76,18 @@ MDN_PATHS = [
 
 TOP_LIMITS = {1: 50_000, 2: 120_000, 3: 120_000, 4: 60_000, 5: 30_000}
 SUBTITLE_ROW_LIMIT = 150_000
+SCORE_FLOOR = 1e-12
+
+STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "had",
+    "has", "have", "he", "her", "his", "i", "in", "is", "it", "its", "of",
+    "on", "or", "our", "she", "that", "the", "their", "them", "there",
+    "these", "they", "this", "to", "was", "we", "were", "will", "with",
+    "you", "your",
+}
 
 TOKEN_RE = re.compile(r"[a-z]+(?:'[a-z]+)?")
 TITLE_RE = re.compile(r"^title:\s*(.+)$", re.MULTILINE)
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def download(url: str, dest: Path, timeout: int = 120) -> Path:
@@ -152,7 +151,7 @@ def count_ngrams(texts: list[str], max_n: int = 5) -> tuple[dict[int, Counter], 
 def ngram_lines(counts: dict[int, Counter]) -> list[str]:
     lines: list[str] = []
     for n in sorted(counts):
-        ranked = sorted(counts[n].items(), key=lambda item: (-item[1], item[0]))
+        ranked = rank_by_score(counts[n].items())
         for gram, count in ranked[:TOP_LIMITS[n]]:
             lines.append(f"{n}\t{gram}\t{count}")
     return lines
@@ -169,6 +168,12 @@ def wiki_extracts(raw_dir: Path, key: str, titles: list[str]) -> list[str]:
         "format": "json",
         "titles": "|".join(titles),
     }
+    merged = raw_dir / f"wikipedia_{key}.json"
+    if merged.exists():
+        data = json.loads(merged.read_text(encoding="utf-8"))
+        pages = data.get("query", {}).get("pages", {})
+        return [page["extract"] for page in pages.values() if page.get("extract")]
+
     pages: dict[str, dict] = {}
     page_index = 0
     while True:
@@ -216,6 +221,8 @@ def mdn_documents(raw_dir: Path) -> list[str]:
 
     with ThreadPoolExecutor(max_workers=8) as executor:
         paths = [path for path in executor.map(fetch, enumerate(MDN_PATHS)) if path]
+    if not paths:
+        raise RuntimeError("no MDN documents were fetched")
 
     documents: list[str] = []
     for path in paths:
@@ -241,6 +248,14 @@ def stackexchange_tags(raw_dir: Path) -> list[dict]:
 
 
 def subtitle_texts(raw_dir: Path) -> list[str]:
+    pinned = raw_dir / "subtitle_texts.json.gz"
+    if pinned.exists():
+        with gzip.open(pinned, "rt", encoding="utf-8") as handle:
+            texts = json.load(handle)
+        if not texts:
+            raise RuntimeError("pinned subtitle corpus is empty")
+        return texts
+
     import pyarrow.parquet as pq
 
     zip_path = download(SUBTITLES_URL, raw_dir / "subtitles.zip")
@@ -261,27 +276,42 @@ def subtitle_texts(raw_dir: Path) -> list[str]:
             if isinstance(value, str) and value.strip():
                 texts.append(value.strip())
             if len(texts) >= SUBTITLE_ROW_LIMIT:
+                if not texts:
+                    raise RuntimeError("subtitle corpus produced no texts")
                 return texts
+    if not texts:
+        raise RuntimeError("subtitle corpus produced no texts")
     return texts
 
 
 def phrase_rows(raw_dir: Path) -> list[tuple[str, int, int]]:
-    zip_path = download(KAGGLE_PHRASES_URL, raw_dir / "kaggle_phrases.zip")
-    with zipfile.ZipFile(zip_path) as archive:
-        with archive.open("suggestions.csv") as handle:
-            reader = csv.DictReader(line.decode("utf-8") for line in handle)
-            counter: Counter[str] = Counter()
-            word_counts: dict[str, int] = {}
-            for row in reader:
-                keyword = (row.get("keyword") or "").strip().lower()
-                if not keyword:
-                    continue
-                counter[keyword] += 1
-                try:
-                    word_counts[keyword] = int(row.get("word_count") or 0)
-                except ValueError:
-                    word_counts[keyword] = 0
-    ranked = sorted(counter.items(), key=lambda item: (-item[1], item[0]))[:50_000]
+    counter: Counter[str] = Counter()
+    word_counts: dict[str, int] = {}
+
+    def consume(lines) -> None:
+        for row in csv.DictReader(lines):
+            keyword = (row.get("keyword") or "").strip().lower()
+            if not keyword:
+                continue
+            counter[keyword] += 1
+            try:
+                word_counts[keyword] = int(row.get("word_count") or 0)
+            except ValueError:
+                word_counts[keyword] = 0
+
+    pinned = raw_dir / "suggestions.csv"
+    if pinned.exists():
+        with pinned.open("r", encoding="utf-8") as handle:
+            consume(handle)
+    else:
+        zip_path = download(KAGGLE_PHRASES_URL, raw_dir / "kaggle_phrases.zip")
+        with zipfile.ZipFile(zip_path) as archive:
+            with archive.open("suggestions.csv") as handle:
+                consume(line.decode("utf-8") for line in handle)
+
+    if not counter:
+        raise RuntimeError("phrase fixture produced no keywords")
+    ranked = rank_by_score(counter.items())[:50_000]
     return [(keyword, count, word_counts.get(keyword, 0)) for keyword, count in ranked]
 
 
@@ -298,14 +328,14 @@ def build_words(raw_dir: Path, output_dir: Path) -> int:
     dest = output_dir / "words_popularity.tsv"
     with dest.open("w", encoding="utf-8") as handle:
         for word in sorted(words):
-            score = max(float(frequencies.get(word, 0.0)), 1e-12)
+            score = max(float(frequencies.get(word, 0.0)), SCORE_FLOOR)
             handle.write(f"{word}\t{score:.12g}\n")
     return len(words)
 
 
 def write_term_file(path: Path, scores: dict[str, float], source: str,
                     limit: int) -> int:
-    ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:limit]
+    ranked = rank_by_score(scores.items())[:limit]
     write_gz_tsv(
         path,
         [f"{term}\t{score:.12g}\t{source}" for term, score in ranked],
@@ -328,9 +358,15 @@ def build_domain_terms(raw_dir: Path, generated: Path,
         tech_scores[term] = max(tech_scores.get(term, 0.0),
                                 tag["count"] / max_tag_count)
 
+    tech_scores = {term: score for term, score in tech_scores.items()
+                   if term not in STOPWORDS and len(term) > 1}
     food_counts, _ = count_ngrams(food_texts, max_n=1)
     max_food = max(food_counts[1].values(), default=1)
-    food_scores = {term: count / max_food for term, count in food_counts[1].items()}
+    food_scores = {
+        term: count / max_food
+        for term, count in food_counts[1].items()
+        if term not in STOPWORDS and len(term) > 1
+    }
 
     return {
         "technology_terms_rows": write_term_file(
@@ -398,7 +434,7 @@ and records attribution in this file.
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
+    parser.add_argument("--raw-dir", type=Path, default=Path("data/pinned"))
     parser.add_argument("--output-dir", type=Path, default=Path("data"))
     parser.add_argument("--notice", type=Path, default=Path("NOTICE.md"))
     args = parser.parse_args()
@@ -427,8 +463,8 @@ def main() -> None:
          for keyword, count, word_count_value in phrases],
     )
 
-    counts = build_domain_terms(raw_dir, generated, general_texts, food_texts)
-    counts.update({
+    manifest_counts = build_domain_terms(raw_dir, generated, general_texts, food_texts)
+    manifest_counts.update({
         "words": word_count,
         "formal_tokens": formal_tokens,
         "informal_tokens": informal_tokens,
@@ -450,7 +486,17 @@ def main() -> None:
         "build_version": 1,
         "max_total_bytes": MAX_TOTAL_BYTES,
         "total_bytes": total_bytes,
-        "counts": counts,
+        "counts": manifest_counts,
+        "limits": {
+            "top_limits": TOP_LIMITS,
+            "subtitle_row_limit": SUBTITLE_ROW_LIMIT,
+            "score_floor": SCORE_FLOOR,
+        },
+        "notes": [
+            "Domain term files exclude a built-in English stopword list.",
+            "Pinned raw inputs in data/pinned make rebuilds reproducible without network.",
+            "Unknown wordfreq words receive the documented score floor.",
+        ],
         "sources": {
             str(path.relative_to(raw_dir)): {
                 "sha256": sha256_file(path),

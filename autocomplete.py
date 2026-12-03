@@ -1,46 +1,23 @@
 """Autocomplete engine using a trie with a per-node top-k cache.
 
-Only the Python standard library is used. The dataset is generated
-deterministically from /usr/share/dict/words:
-each word gets a stable MD5-based rank, and its popularity score is 1/rank.
+Only the Python standard library is used at runtime. The bundled dataset is
+built deterministically by scripts/build_data.py and must not be regenerated
+from the old /usr/share/dict/words MD5 heuristic.
 """
 
 from __future__ import annotations
 
-import hashlib
 import heapq
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_WORDS_FILE = Path("/usr/share/dict/words")
 DEFAULT_DATA_FILE = Path("data/words_popularity.tsv")
 
 
 # ---------------------------------------------------------------------------
 # Dataset
 # ---------------------------------------------------------------------------
-
-def hash_rank(word: str) -> int:
-    """Stable, reproducible ordering of words (never changes between runs)."""
-    return int.from_bytes(hashlib.md5(word.encode("utf-8")).digest(), "big")
-
-
-def generate_dataset(words_file: Path = DEFAULT_WORDS_FILE,
-                     out_file: Path = DEFAULT_DATA_FILE) -> int:
-    """Create a TSV of '<word><TAB><score>' from the local dictionary."""
-    words = [
-        line.strip()
-        for line in Path(words_file).read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    words.sort(key=hash_rank)
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-    with out_file.open("w", encoding="utf-8") as handle:
-        for rank, word in enumerate(words, start=1):
-            handle.write(f"{word}\t{1.0 / rank:.12g}\n")
-    return len(words)
-
 
 def load_dataset(path: Path = DEFAULT_DATA_FILE) -> list[tuple[str, float]]:
     """Load the TSV into (word, score) pairs."""
@@ -54,9 +31,12 @@ def load_dataset(path: Path = DEFAULT_DATA_FILE) -> list[tuple[str, float]]:
 
 
 def ensure_dataset(path: Path = DEFAULT_DATA_FILE) -> list[tuple[str, float]]:
-    """Load the dataset, generating it from the local dictionary if absent."""
+    """Load the bundled dataset; never regenerate it at runtime."""
     if not Path(path).exists():
-        generate_dataset(out_file=Path(path))
+        raise FileNotFoundError(
+            f"{path} is missing. Rebuild with 'python3 scripts/build_data.py' "
+            "using the build dependencies, or restore the file from git."
+        )
     return load_dataset(Path(path))
 
 
