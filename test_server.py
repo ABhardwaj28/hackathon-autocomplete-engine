@@ -117,6 +117,36 @@ class ServerTests(unittest.TestCase):
         rejected = self.client.get("/health", headers={"Host": "evil.example.com"})
         self.assertEqual(rejected.status_code, 400)
 
+    def test_serves_demo_editor_and_extension_cors(self) -> None:
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('id="editor"', page.text)
+        self.assertEqual(self.client.get("/editor.css").status_code, 200)
+        self.assertEqual(self.client.get("/editor.js").status_code, 200)
+
+        cors = self.client.get(
+            "/health",
+            headers={"Origin": "chrome-extension://abcdefghijklmnop"},
+        )
+        self.assertEqual(cors.status_code, 200)
+        self.assertEqual(
+            cors.headers.get("access-control-allow-origin"),
+            "chrome-extension://abcdefghijklmnop",
+        )
+
+    def test_extension_manifest_is_valid_mv3_and_localhost_scoped(self) -> None:
+        ext_dir = Path("extension")
+        manifest = json.loads((ext_dir / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["manifest_version"], 3)
+        self.assertTrue((ext_dir / manifest["action"]["default_popup"]).exists())
+        for host in manifest["host_permissions"]:
+            self.assertRegex(host, r"^http://(127\.0\.0\.1|localhost):8765/")
+        for cs in manifest["content_scripts"]:
+            for match in cs["matches"]:
+                self.assertRegex(match, r"^http://(127\.0\.0\.1|localhost):8765/")
+            for asset in (*cs["js"], *cs["css"]):
+                self.assertTrue((ext_dir / asset).exists(), asset)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

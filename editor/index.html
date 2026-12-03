@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Writing Pad — Offline Autocomplete Assistant</title>
+  <link rel="stylesheet" href="/editor.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot" id="health-dot" aria-hidden="true"></span>
+        <div>
+          <h1>Local Writing Pad</h1>
+          <p class="subtitle">Offline autocomplete on <code>127.0.0.1</code> — nothing leaves your laptop.</p>
+        </div>
+      </div>
+      <div class="status-pills" aria-live="polite">
+        <span class="pill" id="ext-pill">Extension: checking…</span>
+        <span class="pill" id="profile-pill">Profile: —</span>
+      </div>
+    </header>
+
+    <section class="editor-shell">
+      <label class="sr-only" for="editor">Document text</label>
+      <textarea
+        id="editor"
+        rows="14"
+        spellcheck="false"
+        autocomplete="off"
+        placeholder="Start typing a sentence here… Try &quot;app&quot;, &quot;the history of &quot;, or &quot;out &quot;."
+      ></textarea>
+      <footer class="editor-footer">
+        <span id="word-count">0 words</span>
+        <span class="shortcuts">
+          <kbd>Tab</kbd> accept · <kbd>↑</kbd><kbd>↓</kbd> cycle · <kbd>Esc</kbd> dismiss
+        </span>
+      </footer>
+    </section>
+  </main>
+  <script src="/editor.js"></script>
+</body>
+</html>

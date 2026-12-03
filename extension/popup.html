@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Writing Assistant Controls</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="panel">
+    <header class="head">
+      <h1>Writing Assistant</h1>
+      <span id="conn" class="badge">Connecting…</span>
+    </header>
+
+    <form id="controls">
+      <label class="field">
+        <span>Topic</span>
+        <select id="topic" name="topic">
+          <option value="general">General</option>
+          <option value="technology">Technology</option>
+          <option value="food">Food</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Formality</span>
+        <select id="formality" name="formality">
+          <option value="formal">Formal</option>
+          <option value="informal">Informal</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Scope</span>
+        <select id="scope" name="scope">
+          <option value="include-next">Current + Next Word(s)</option>
+          <option value="current-only">Current Word Only</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Presentation</span>
+        <select id="presentation" name="presentation">
+          <option value="popup">Popup Menu</option>
+          <option value="ghost">Inline Ghost Text</option>
+        </select>
+      </label>
+
+      <label class="toggle">
+        <input type="checkbox" id="debug" name="debug" />
+        <span>Show debug confidence &amp; source</span>
+      </label>
+    </form>
+
+    <footer class="foot">
+      <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">Open Demo Editor</a>
+      <span id="saved-msg" aria-live="polite"></span>
+    </footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from autocomplete import DEFAULT_DATA_FILE, TrieIndex, ensure_dataset
@@ -25,6 +26,7 @@ from continuation import (
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 DEFAULT_SETTINGS_FILE = Path("data/settings.json")
+EDITOR_DIR = Path(__file__).resolve().parent / "editor"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 MAX_PREFIX_LEN = 64
 MAX_CONTEXT_LEN = 1000
@@ -126,10 +128,22 @@ def create_app(
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
+        allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|chrome-extension://.*)$",
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
+
+    @app.get("/")
+    def editor_page() -> FileResponse:
+        return FileResponse(EDITOR_DIR / "index.html")
+
+    @app.get("/editor.css")
+    def editor_css() -> FileResponse:
+        return FileResponse(EDITOR_DIR / "editor.css")
+
+    @app.get("/editor.js")
+    def editor_js() -> FileResponse:
+        return FileResponse(EDITOR_DIR / "editor.js")
 
     @app.get("/health")
     def health() -> dict[str, object]:
