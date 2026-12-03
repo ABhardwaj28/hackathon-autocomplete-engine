@@ -141,7 +141,11 @@ def _iter_gz_tsv(path: Path) -> Iterator[list[str]]:
 
 
 def _meets_threshold(count: int, context_count: int) -> bool:
-    return count >= MIN_PHRASE_COUNT and context_count > 0 and (count / context_count) >= MIN_PHRASE_RATIO
+    return (
+        count >= MIN_PHRASE_COUNT
+        and context_count > 0
+        and (count / context_count) >= MIN_PHRASE_RATIO
+    )
 
 
 def load_ngrams(path: Path) -> dict[int, dict[str, list[tuple[str, int]]]]:

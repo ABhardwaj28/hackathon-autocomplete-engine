@@ -22,7 +22,14 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from data_utils import MAX_TOTAL_BYTES, STOPWORDS, rank_by_score, sha256_file, tokenize, write_gz_tsv
+from data_utils import (
+    MAX_TOTAL_BYTES,
+    STOPWORDS,
+    rank_by_score,
+    sha256_file,
+    tokenize,
+    write_gz_tsv,
+)
 
 BASE_WORDS_URL = "https://raw.githubusercontent.com/dwyl/english-words/master/words_alpha.txt"
 WIKI_API = "https://en.wikipedia.org/w/api.php"

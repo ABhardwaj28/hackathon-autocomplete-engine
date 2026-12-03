@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hackathon-autocomplete-assistant"
+version = "1.0.0"
+description = "Offline trie + n-gram autocomplete writing assistant with local FastAPI service and Chrome MV3 extension."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.165.0",
+  "uvicorn==0.55.0",
+  "httpx==0.29.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.2.0",
+  "ruff==0.17.6",
+]
+build = [
+  "wordfreq==3.1.1",
+  "pyarrow==26.0.1",
+]
+
+[tool.setuptools]
+py-modules = ["autocomplete", "continuation", "main", "server"]
+packages = ["scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]

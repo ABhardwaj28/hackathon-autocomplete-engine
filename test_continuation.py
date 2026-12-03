@@ -178,7 +178,9 @@ class ContinuationTests(unittest.TestCase):
         empty_cur = assistant.suggest(prefix="", context="the", scope="current-only")
         self.assertEqual(empty_cur.suggestions, [])
 
-        nxt = assistant.suggest(prefix="", context="the", scope="include-next", presentation="popup", debug=True)
+        nxt = assistant.suggest(
+            prefix="", context="the", scope="include-next", presentation="popup", debug=True
+        )
         self.assertEqual(nxt.suggestions[0].text, "cat sat")
         self.assertEqual(nxt.suggestions[0].source, "ngram:2")
         self.assertAlmostEqual(nxt.coverage, 1.0)

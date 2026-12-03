@@ -82,7 +82,12 @@ global.fetch = async (url) => {
   if (url.endsWith("/settings")) {
     return {
       ok: true,
-      json: async () => ({ topic: "general", formality: "formal", scope: "include-next", presentation: "popup" }),
+      json: async () => ({
+        topic: "general",
+        formality: "formal",
+        scope: "include-next",
+        presentation: "popup",
+      }),
     };
   }
   const u = new URL(url);
@@ -144,7 +149,14 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
   // 4. Ghost mode preserves scrollTop after render and shows debug info when enabled
   for (const fn of storageListeners) {
     fn({
-      settings: { newValue: { topic: "general", formality: "informal", scope: "include-next", presentation: "ghost" } },
+      settings: {
+        newValue: {
+          topic: "general",
+          formality: "informal",
+          scope: "include-next",
+          presentation: "ghost",
+        },
+      },
       debug: { newValue: true },
     }, "local");
   }
@@ -158,7 +170,7 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
   assert.ok(hint.textContent.includes("ngram:2 · 34%"));
   assert.strictEqual(seenDebugFlags[seenDebugFlags.length - 1], "true");
 
-  // 5. Trailing text after whitespace suppresses overlapping inline ghost span and uses hint pill instead
+  // 5. Trailing text after whitespace suppresses overlapping inline ghost span
   editor.value = "out  trailing";
   editor.selectionStart = editor.selectionEnd = 4;
   editor.dispatchEvent(new Event("input"));
