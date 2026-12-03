@@ -66,8 +66,8 @@ The Kaggle dataset `zq1200/google-autocomplete-data-for-dataset` is **not** used
 - **Public API / extension distribution:** `server.py` supports env-configured bind host/port, CORS origins, optional `AA_API_KEY`, and rate limiting (keeping `127.0.0.1:8765` as local default), plus `Dockerfile`, `render.yaml`, and extension zip packaging.
 - **Excluded:** iPhone and Android keyboard extensions (Item 4) remain future scope.
 
-### V3 — only after explicit approval
-- Landing page.
+### V3 — Approved (Landing Page)
+- Landing page served at `/` with live Writing Pad, `/download/extension.zip`, and `/suggest` API quickstart.
 
 ### Never in V1
 - Model download, cloud API, accounts, auth, database, keys, telemetry, arbitrary URL crawling, universal site injection, mobile keyboards, landing page.

@@ -15,8 +15,10 @@ support.
 checksums (`python main.py check`), starts the local service on
 `http://127.0.0.1:8765`, and launches Chrome with the unpacked extension.
 
-Or open `http://127.0.0.1:8765/` directly — the Writing Pad works standalone
-and automatically hands off to the Chrome extension when loaded.
+Or open `http://127.0.0.1:8765/` directly — the landing page at `/` includes the
+live Writing Pad, a `Download Extension (.zip)` button (`/download/extension.zip`),
+and an interactive `/suggest` quickstart. It works standalone and hands off to
+the Chrome extension when loaded.
 
 ## Public API Deployment & Shareable Extension
 

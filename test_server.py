@@ -126,6 +126,18 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.client.get("/assistant-ui.css").status_code, 200)
         self.assertEqual(self.client.get("/assistant-ui.js").status_code, 200)
         self.assertEqual(self.client.get("/personalizer.js").status_code, 200)
+        self.assertIn("/download/extension.zip", page.text)
+
+        import io
+        import zipfile
+
+        zres = self.client.get("/download/extension.zip")
+        self.assertEqual(zres.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(zres.content)) as zf:
+            names = set(zf.namelist())
+        self.assertIn("manifest.json", names)
+        self.assertIn("content.js", names)
+        self.assertIn("personalizer.js", names)
 
         cors = self.client.get(
             "/health",

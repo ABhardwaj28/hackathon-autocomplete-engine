@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Writing Pad — Offline Autocomplete Assistant</title>
+  <title>Autocomplete Writing Assistant — Demo, Extension &amp; API</title>
   <link rel="stylesheet" href="/editor.css" />
 </head>
 <body>
@@ -12,8 +12,8 @@
       <div class="brand">
         <span class="dot" id="health-dot" aria-hidden="true"></span>
         <div>
-          <h1>Local Writing Pad</h1>
-          <p class="subtitle">Fast trie + n-gram autocomplete — local by default, self-hostable via FastAPI.</p>
+          <h1>Autocomplete Writing Assistant</h1>
+          <p class="subtitle">Fast trie + n-gram completion — try it live, install the Chrome extension, or call the API.</p>
         </div>
       </div>
       <div class="status-pills" aria-live="polite">
@@ -21,6 +21,17 @@
         <span class="pill" id="profile-pill">Profile: —</span>
       </div>
     </header>
+
+    <section class="hero-card">
+      <div class="hero-copy">
+        <h2>Use it anywhere</h2>
+        <p>Download the Chrome extension (supports any website + opt-in local learning), or test the Writing Pad below right now.</p>
+      </div>
+      <div class="hero-actions">
+        <a class="btn-primary" href="/download/extension.zip">Download Extension (.zip)</a>
+        <a class="btn-secondary" href="/docs" target="_blank" rel="noreferrer">Open API Docs</a>
+      </div>
+    </section>
 
     <section class="controls-bar" aria-label="Writing assistant controls">
       <label class="ctrl">
@@ -63,10 +74,10 @@
       <label class="sr-only" for="editor">Document text</label>
       <textarea
         id="editor"
-        rows="14"
+        rows="10"
         spellcheck="false"
         autocomplete="off"
-        placeholder="Start typing a sentence here… Try &quot;app&quot;, &quot;the history of &quot;, or &quot;out &quot;."
+        placeholder="Start typing here… Try &quot;app&quot;, &quot;the history of &quot;, or switch Topic to Phrase and type &quot;running &quot;."
       ></textarea>
       <footer class="editor-footer">
         <span id="word-count">0 words</span>
@@ -74,6 +85,27 @@
           <kbd>Tab</kbd> accept · <kbd>↑</kbd><kbd>↓</kbd> cycle · <kbd>Esc</kbd> dismiss
         </span>
       </footer>
+    </section>
+
+    <section class="access-grid">
+      <article class="info-card">
+        <h3>1. Chrome Extension Install</h3>
+        <ol>
+          <li>Click <strong>Download Extension (.zip)</strong> above and unzip it.</li>
+          <li>Open <code>chrome://extensions</code> and enable <strong>Developer mode</strong>.</li>
+          <li>Click <strong>Load unpacked</strong> and select the unzipped folder.</li>
+          <li>In the extension popup, set <strong>API Endpoint</strong> to <code id="api-origin"></code> and click <strong>Enable on site</strong>.</li>
+        </ol>
+      </article>
+
+      <article class="info-card">
+        <h3>2. Public API Quickstart</h3>
+        <pre id="curl-example"></pre>
+        <div class="api-test-row">
+          <button type="button" class="btn-secondary" id="try-api-btn">Test /suggest</button>
+          <span class="muted-note" id="api-sample">Click to query live endpoint</span>
+        </div>
+      </article>
     </section>
   </main>
   <script src="/editor.js"></script>

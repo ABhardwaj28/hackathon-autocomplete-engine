@@ -5,7 +5,33 @@
   const extPill = document.getElementById("ext-pill");
   const profilePill = document.getElementById("profile-pill");
   const debugToggle = document.getElementById("debug-toggle");
+  const apiOrigin = document.getElementById("api-origin");
+  const curlExample = document.getElementById("curl-example");
+  const tryApiBtn = document.getElementById("try-api-btn");
+  const apiSample = document.getElementById("api-sample");
   const CONTROL_IDS = ["topic", "formality", "scope", "presentation"];
+
+  if (apiOrigin) {
+    apiOrigin.textContent = window.location.origin;
+  }
+  if (curlExample) {
+    curlExample.textContent = `curl "${window.location.origin}/suggest?q=app&k=3"`;
+  }
+  if (tryApiBtn) {
+    tryApiBtn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/suggest?q=app&k=3");
+        if (!res.ok) {
+          apiSample.textContent = `HTTP ${res.status}`;
+          return;
+        }
+        const data = await res.json();
+        apiSample.textContent = (data.suggestions || []).map((s) => s.text).join(", ");
+      } catch {
+        apiSample.textContent = "Request failed";
+      }
+    });
+  }
 
   let localSettings = {
     topic: "general",

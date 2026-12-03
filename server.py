@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hmac
+import io
 import json
 import os
 import tempfile
 import threading
 import time
+import zipfile
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Annotated
@@ -15,7 +17,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from autocomplete import DEFAULT_DATA_FILE, TrieIndex, ensure_dataset
@@ -249,6 +251,19 @@ def create_app(
     @app.get("/personalizer.js")
     def personalizer_js() -> FileResponse:
         return FileResponse(EXTENSION_DIR / "personalizer.js")
+
+    @app.get("/download/extension.zip")
+    def download_extension_zip() -> Response:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(EXTENSION_DIR.rglob("*")):
+                if path.is_file() and path.name != ".DS_Store":
+                    archive.write(path, path.relative_to(EXTENSION_DIR))
+        return Response(
+            content=buf.getvalue(),
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="autocomplete-extension.zip"'},
+        )
 
     @app.get("/health")
     def health() -> dict[str, object]:
