@@ -57,14 +57,14 @@ occurrences and `phrase_count / context_count >= 0.30`.
 ## Testing & Linting
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev,build]"
 ruff check .
 node --check editor/editor.js extension/popup.js extension/content.js
 pytest -v
 ```
 
-To also run the byte-identical dataset rebuild test (`tests/test_data.py`),
-install build dependencies (`pip install -e ".[build]"` or `wordfreq==3.1.1`).
+To skip the dataset rebuild test (`tests/test_data.py`) when only `[dev]` is
+installed: `pytest -k "not rebuild" -v`.
 
 ## Files
 

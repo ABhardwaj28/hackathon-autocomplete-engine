@@ -220,7 +220,9 @@ def mdn_documents(raw_dir: Path) -> list[str]:
 
 def stackexchange_tags(raw_dir: Path) -> list[dict]:
     dest = raw_dir / "stackexchange_tags.json"
-    download(STACKEXCHANGE_TAGS_URL, dest)
+    existed = dest.exists() and dest.stat().st_size > 0
+    if not existed:
+        download(STACKEXCHANGE_TAGS_URL, dest)
     data = json.loads(dest.read_text(encoding="utf-8"))
     items = [
         {"name": item["name"], "count": item["count"]}
@@ -228,7 +230,8 @@ def stackexchange_tags(raw_dir: Path) -> list[dict]:
         if not item.get("is_moderator_only") and not item.get("is_required")
     ]
     items.sort(key=lambda item: item["name"])
-    write_json(dest, {"items": items})
+    if not existed:
+        write_json(dest, {"items": items})
     return items
 
 
