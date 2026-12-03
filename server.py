@@ -26,7 +26,9 @@ from continuation import (
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 DEFAULT_SETTINGS_FILE = Path("data/settings.json")
-EDITOR_DIR = Path(__file__).resolve().parent / "editor"
+BASE_DIR = Path(__file__).resolve().parent
+EDITOR_DIR = BASE_DIR / "editor"
+EXTENSION_DIR = BASE_DIR / "extension"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 MAX_PREFIX_LEN = 64
 MAX_CONTEXT_LEN = 1000
@@ -144,6 +146,14 @@ def create_app(
     @app.get("/editor.js")
     def editor_js() -> FileResponse:
         return FileResponse(EDITOR_DIR / "editor.js")
+
+    @app.get("/assistant-ui.css")
+    def assistant_ui_css() -> FileResponse:
+        return FileResponse(EXTENSION_DIR / "content.css")
+
+    @app.get("/assistant-ui.js")
+    def assistant_ui_js() -> FileResponse:
+        return FileResponse(EXTENSION_DIR / "content.js")
 
     @app.get("/health")
     def health() -> dict[str, object]:

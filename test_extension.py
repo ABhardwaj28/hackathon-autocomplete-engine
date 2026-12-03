@@ -58,7 +58,9 @@ const docEl = makeEl("html");
 
 global.window = {
   location: { origin: "http://127.0.0.1:8765" },
-  dispatchEvent() {},
+  listeners: {},
+  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
+  dispatchEvent(ev) { for (const fn of this.listeners[ev.type] || []) fn(ev); },
 };
 global.document = {
   documentElement: docEl,

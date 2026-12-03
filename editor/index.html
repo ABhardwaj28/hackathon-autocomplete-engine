@@ -17,10 +17,46 @@
         </div>
       </div>
       <div class="status-pills" aria-live="polite">
-        <span class="pill" id="ext-pill">Extension: checking…</span>
+        <span class="pill" id="ext-pill">Mode: checking…</span>
         <span class="pill" id="profile-pill">Profile: —</span>
       </div>
     </header>
+
+    <section class="controls-bar" aria-label="Writing assistant controls">
+      <label class="ctrl">
+        <span>Topic</span>
+        <select id="ctrl-topic">
+          <option value="general">General</option>
+          <option value="technology">Technology</option>
+          <option value="food">Food</option>
+        </select>
+      </label>
+      <label class="ctrl">
+        <span>Formality</span>
+        <select id="ctrl-formality">
+          <option value="formal">Formal</option>
+          <option value="informal">Informal</option>
+        </select>
+      </label>
+      <label class="ctrl">
+        <span>Scope</span>
+        <select id="ctrl-scope">
+          <option value="include-next">Current + Next</option>
+          <option value="current-only">Current Only</option>
+        </select>
+      </label>
+      <label class="ctrl">
+        <span>Mode</span>
+        <select id="ctrl-presentation">
+          <option value="popup">Popup</option>
+          <option value="ghost">Ghost</option>
+        </select>
+      </label>
+      <label class="ctrl-check">
+        <input type="checkbox" id="debug-toggle" />
+        <span>Debug</span>
+      </label>
+    </section>
 
     <section class="editor-shell">
       <label class="sr-only" for="editor">Document text</label>

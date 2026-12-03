@@ -1,7 +1,13 @@
 (() => {
   const editor = document.getElementById("editor");
-  if (!editor) {
+  if (!editor || document.documentElement.dataset.autocompleteBound === "1") {
     return;
+  }
+  document.documentElement.dataset.autocompleteBound = "1";
+
+  const hasExtensionStorage = typeof chrome !== "undefined" && Boolean(chrome.storage?.local);
+  if (hasExtensionStorage) {
+    document.documentElement.dataset.autocompleteExt = "1";
   }
 
   const API_BASE = window.location.origin;
@@ -30,7 +36,6 @@
     "wordSpacing",
   ];
 
-  document.documentElement.dataset.autocompleteExt = "1";
   window.dispatchEvent(new Event("aa-settings-updated"));
 
   const shell = editor.parentElement;
@@ -291,32 +296,54 @@
 
   async function loadSettings() {
     try {
-      const [res, stored] = await Promise.all([
-        fetch(`${API_BASE}/settings`),
-        chrome.storage.local.get({ debug: false }),
-      ]);
+      const res = await fetch(`${API_BASE}/settings`);
       if (res.ok) {
         settings = await res.json();
       }
-      debugMode = Boolean(stored.debug);
+      if (hasExtensionStorage) {
+        const stored = await chrome.storage.local.get({ debug: false });
+        debugMode = Boolean(stored.debug);
+      } else {
+        debugMode = Boolean(document.getElementById("debug-toggle")?.checked);
+      }
       window.dispatchEvent(new Event("aa-settings-updated"));
     } catch {
       // Keep defaults when server is offline.
     }
   }
 
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local") {
+  if (hasExtensionStorage) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") {
+        return;
+      }
+      if (changes.settings?.newValue) {
+        settings = changes.settings.newValue;
+      }
+      if (changes.debug) {
+        debugMode = Boolean(changes.debug.newValue);
+      }
+      window.dispatchEvent(new Event("aa-settings-updated"));
+      if (changes.settings) {
+        scheduleSuggest();
+      } else {
+        render();
+      }
+    });
+  }
+
+  window.addEventListener("aa-settings-updated", (event) => {
+    const detail = event.detail;
+    if (!detail) {
       return;
     }
-    if (changes.settings?.newValue) {
-      settings = changes.settings.newValue;
+    if (detail.settings) {
+      settings = detail.settings;
     }
-    if (changes.debug) {
-      debugMode = Boolean(changes.debug.newValue);
+    if (typeof detail.debug === "boolean") {
+      debugMode = detail.debug;
     }
-    window.dispatchEvent(new Event("aa-settings-updated"));
-    if (changes.settings) {
+    if (document.activeElement === editor) {
       scheduleSuggest();
     } else {
       render();

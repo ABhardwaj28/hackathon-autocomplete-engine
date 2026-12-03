@@ -123,6 +123,8 @@ class ServerTests(unittest.TestCase):
         self.assertIn('id="editor"', page.text)
         self.assertEqual(self.client.get("/editor.css").status_code, 200)
         self.assertEqual(self.client.get("/editor.js").status_code, 200)
+        self.assertEqual(self.client.get("/assistant-ui.css").status_code, 200)
+        self.assertEqual(self.client.get("/assistant-ui.js").status_code, 200)
 
         cors = self.client.get(
             "/health",
