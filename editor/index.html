@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Autocomplete Writing Assistant — Demo, Extension &amp; API</title>
-  <link rel="stylesheet" href="/editor.css" />
+  <meta name="aa-remote-api" content="https://autocomplete-writing-assistant.onrender.com" />
+  <link rel="stylesheet" href="./editor.css" />
 </head>
 <body>
   <main class="page">
@@ -17,6 +18,7 @@
         </div>
       </div>
       <div class="status-pills" aria-live="polite">
+        <span class="pill" id="engine-pill">Engine: connecting…</span>
         <span class="pill" id="ext-pill">Mode: checking…</span>
         <span class="pill" id="profile-pill">Profile: —</span>
       </div>
@@ -28,8 +30,8 @@
         <p>Download the Chrome extension (supports any website + opt-in local learning), or test the Writing Pad below right now.</p>
       </div>
       <div class="hero-actions">
-        <a class="btn-primary" href="/download/extension.zip">Download Extension (.zip)</a>
-        <a class="btn-secondary" href="/docs" target="_blank" rel="noreferrer">Open API Docs</a>
+        <a class="btn-primary" id="download-ext-btn" href="/download/extension.zip">Download Extension (.zip)</a>
+        <a class="btn-secondary" id="api-docs-btn" href="/docs" target="_blank" rel="noreferrer">Open API Docs</a>
       </div>
     </section>
 
@@ -108,6 +110,6 @@
       </article>
     </section>
   </main>
-  <script src="/editor.js"></script>
+  <script src="./editor.js"></script>
 </body>
 </html>

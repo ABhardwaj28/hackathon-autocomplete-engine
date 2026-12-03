@@ -231,18 +231,84 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
 """
 
 
+STANDALONE_PAD_HARNESS = r"""
+const fs = require("fs");
+const assert = require("assert");
+const editor = {
+  tagName: "TEXTAREA", nodeType: 1, id: "editor", value: "ap", selectionStart: 2, selectionEnd: 2,
+  scrollTop: 0, scrollLeft: 0, readOnly: false, disabled: false, dataset: {}, attrs: {},
+  listeners: {},
+  getAttribute() { return null; },
+  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
+  dispatchEvent(ev) { for (const fn of this.listeners[ev.type] || []) fn(ev); },
+  getBoundingClientRect() { return { top: 0, left: 0, bottom: 200, right: 400, width: 400, height: 200 }; },
+};
+const makeNode = (tag) => ({
+  tagName: tag.toUpperCase(), nodeType: 1, children: [], style: {}, dataset: {},
+  setAttribute() {}, appendChild(c) { this.children.push(c); return c; }, replaceChildren() {},
+  addEventListener() {}, getBoundingClientRect() { return { top: 0, left: 0, bottom: 20, right: 20 }; },
+});
+const body = makeNode("body");
+body.appendChild(editor);
+const docEl = makeNode("html");
+global.AA_API_BASE = "https://autocomplete-writing-assistant.onrender.com";
+global.window = {
+  location: { origin: "https://abhardwaj28.github.io" },
+  innerWidth: 1200,
+  innerHeight: 900,
+  addEventListener() {},
+  dispatchEvent() {},
+};
+global.document = {
+  documentElement: docEl, body, activeElement: editor,
+  getElementById: (id) => (id === "editor" ? editor : null),
+  createElement: makeNode, createTextNode: (t) => ({ nodeType: 3, textContent: t }), addEventListener() {},
+};
+global.getComputedStyle = () => ({ position: "relative", lineHeight: "24px" });
+global.Event = class { constructor(type) { this.type = type; } };
+global.AbortController = class { constructor() { this.signal = {}; } abort() {} };
+
+const fetched = [];
+global.fetch = async (url) => {
+  fetched.push(url);
+  if (url.endsWith("/settings")) {
+    return {
+      ok: true,
+      json: async () => ({
+        topic: "general", formality: "formal", scope: "include-next", presentation: "popup",
+      }),
+    };
+  }
+  return {
+    ok: true,
+    json: async () => ({ suggestions: [{ text: "apple", confidence: null, source: "trie" }] }),
+  };
+};
+
+eval(fs.readFileSync("extension/content.js", "utf8"));
+(async () => {
+  await new Promise((r) => setTimeout(r, 20));
+  editor.dispatchEvent(new Event("input"));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.ok(fetched.some((u) => u.startsWith("https://autocomplete-writing-assistant.onrender.com/settings")));
+  assert.ok(fetched.some((u) => u.startsWith("https://autocomplete-writing-assistant.onrender.com/suggest?")));
+})();
+"""
+
+
 @unittest.skipIf(NODE is None, "node is required for JS DOM tests")
 class ExtensionTests(unittest.TestCase):
     def test_personalizer_and_universal_content_script(self) -> None:
         root = Path(__file__).resolve().parent
-        result = subprocess.run(
-            [NODE, "-e", JS_HARNESS],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        for script in (JS_HARNESS, STANDALONE_PAD_HARNESS):
+            result = subprocess.run(
+                [NODE, "-e", script],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

@@ -56,7 +56,9 @@
     window.location.origin === "http://localhost:8765" ||
     window.location.origin === DEFAULT_API_BASE;
 
-  let apiBase = hasExtension ? (isBuiltinPad ? window.location.origin : DEFAULT_API_BASE) : window.location.origin;
+  let apiBase = hasExtension
+    ? (isBuiltinPad ? window.location.origin : DEFAULT_API_BASE)
+    : (globalThis.AA_API_BASE || window.location.origin);
   let apiKey = "";
   let settings = {
     topic: "general",
@@ -64,6 +66,7 @@
     scope: "include-next",
     presentation: "popup",
   };
+  let hasLocalSettingsOverride = false;
   let debugMode = false;
   let enabled = true;
   let personalModel = PERSONALIZER.createModel(false);
@@ -541,7 +544,7 @@
         debugMode = Boolean(document.getElementById("debug-toggle")?.checked);
       }
       const data = await apiGetJson("/settings");
-      if (data) {
+      if (data && !hasLocalSettingsOverride) {
         settings = data;
       }
       window.dispatchEvent(new Event("aa-settings-updated"));
@@ -603,6 +606,7 @@
       return;
     }
     if (detail.settings) {
+      hasLocalSettingsOverride = true;
       settings = detail.settings;
     }
     if (typeof detail.debug === "boolean") {

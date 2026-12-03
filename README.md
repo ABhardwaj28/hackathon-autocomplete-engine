@@ -30,7 +30,8 @@ profiles via `CompactPrefixIndex`):
 
 1. Sign in at `https://dashboard.render.com` with GitHub.
 2. Click **New → Blueprint** (or **New → Web Service**), select `ABhardwaj28/hackathon-autocomplete-engine`, and click **Apply** ([render.yaml](render.yaml) configures `runtime: python`, `pip install .`, and `uvicorn`).
-3. Your live `https://<service>.onrender.com` URL serves the landing page, `/download/extension.zip`, `/docs`, and `/suggest`.
+3. Your live `https://<service>.onrender.com` URL serves `/download/extension.zip`, `/docs`, and `/suggest` (as well as `/`).
+4. For instant static page loads while the API wakes up, `.github/workflows/pages.yml` deploys `editor/` + UI scripts to GitHub Pages (`https://abhardwaj28.github.io/hackathon-autocomplete-engine/`), pointing API, docs, and extension downloads to `https://autocomplete-writing-assistant.onrender.com`.
 
 Environment variables:
 
