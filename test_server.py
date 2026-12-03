@@ -131,13 +131,52 @@ class ServerTests(unittest.TestCase):
         import io
         import zipfile
 
-        zres = self.client.get("/download/extension.zip")
-        self.assertEqual(zres.status_code, 200)
-        with zipfile.ZipFile(io.BytesIO(zres.content)) as zf:
+        zres = self.client.get(
+            "/download/extension.zip",
+            headers={
+                "Host": "autocomplete-writing-assistant.onrender.com",
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        # Default local TestClient blocks non-local Host via TrustedHostMiddleware,
+        # so also test local zip and remote pre-baked zip separately.
+        self.assertEqual(zres.status_code, 400)
+
+        local_zip = self.client.get("/download/extension.zip")
+        self.assertEqual(local_zip.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(local_zip.content)) as zf:
             names = set(zf.namelist())
         self.assertIn("manifest.json", names)
+        self.assertIn("config.js", names)
         self.assertIn("content.js", names)
         self.assertIn("personalizer.js", names)
+
+        remote_app = create_app(
+            assistant=WritingAssistant(TrieIndex([("apple", 0.9)], k=5), ProfileRegistry(self.data_dir)),
+            settings_path=self.settings_path,
+            data_dir=self.data_dir,
+            allow_remote=True,
+        )
+        remote_zip = TestClient(remote_app).get(
+            "/download/extension.zip",
+            headers={
+                "Host": "autocomplete-writing-assistant.onrender.com",
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        self.assertEqual(remote_zip.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(remote_zip.content)) as zf:
+            cfg = zf.read("config.js").decode("utf-8")
+            manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+        self.assertIn("https://autocomplete-writing-assistant.onrender.com", cfg)
+        self.assertIn(
+            "https://autocomplete-writing-assistant.onrender.com/*",
+            manifest["host_permissions"],
+        )
+        self.assertIn(
+            "https://autocomplete-writing-assistant.onrender.com/*",
+            manifest["content_scripts"][0]["matches"],
+        )
 
         cors = self.client.get(
             "/health",

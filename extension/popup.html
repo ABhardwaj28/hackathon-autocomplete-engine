@@ -13,6 +13,13 @@
     </header>
 
     <form id="controls">
+      <div class="section top-site">
+        <div class="row">
+          <span id="site-label" class="muted">This site</span>
+          <button type="button" id="toggle-site" class="btn-small">Enable on site</button>
+        </div>
+      </div>
+
       <label class="field">
         <span>Topic</span>
         <select id="topic" name="topic">
@@ -63,13 +70,6 @@
         </div>
       </div>
 
-      <div class="section">
-        <div class="row">
-          <span id="site-label" class="muted">This site</span>
-          <button type="button" id="toggle-site" class="btn-small">Enable on site</button>
-        </div>
-      </div>
-
       <details class="advanced">
         <summary>API Endpoint</summary>
         <label class="field">
@@ -89,6 +89,7 @@
       <span id="saved-msg" aria-live="polite"></span>
     </footer>
   </main>
+  <script src="config.js"></script>
   <script src="personalizer.js"></script>
   <script src="popup.js"></script>
 </body>

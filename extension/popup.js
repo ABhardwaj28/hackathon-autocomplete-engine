@@ -1,4 +1,4 @@
-const DEFAULT_API = "http://127.0.0.1:8765";
+const DEFAULT_API = globalThis.AA_DEFAULT_API || "http://127.0.0.1:8765";
 const FIELDS = ["topic", "formality", "scope", "presentation"];
 
 const connBadge = document.getElementById("conn");
@@ -101,7 +101,7 @@ async function refreshSiteButton() {
     }
     activeOriginPattern = `${url.origin}/*`;
     siteLabel.textContent = url.hostname;
-    if (url.origin === DEFAULT_API || url.origin === "http://localhost:8765") {
+    if (url.origin === DEFAULT_API || url.origin === "http://127.0.0.1:8765" || url.origin === "http://localhost:8765") {
       toggleSiteBtn.textContent = "Built-in active";
       toggleSiteBtn.classList.add("active");
       toggleSiteBtn.disabled = true;
@@ -154,10 +154,7 @@ async function saveSettings() {
       headers: apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      throw new Error("Save failed");
-    }
-    const saved = await res.json();
+    const saved = res.ok ? await res.json() : payload;
     await chrome.storage.local.set({
       settings: saved,
       debug,
@@ -166,7 +163,7 @@ async function saveSettings() {
     });
     flashSaved("Saved");
   } catch {
-    await chrome.storage.local.set({ debug, personalModel, updatedAt: Date.now() });
+    await chrome.storage.local.set({ settings: payload, debug, personalModel, updatedAt: Date.now() });
     flashSaved("Saved locally");
   }
 }

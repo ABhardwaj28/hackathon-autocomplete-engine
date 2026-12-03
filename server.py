@@ -259,12 +259,39 @@ def create_app(
         return FileResponse(EXTENSION_DIR / "personalizer.js")
 
     @app.get("/download/extension.zip")
-    def download_extension_zip() -> Response:
+    def download_extension_zip(request: Request) -> Response:
+        public_origin = os.getenv("AA_PUBLIC_URL", "").strip().rstrip("/")
+        if not public_origin:
+            proto = (request.headers.get("x-forwarded-proto") or request.url.scheme).split(",")[0].strip()
+            host = (
+                request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+            ).split(",")[0].strip()
+            if host and host != "testserver":
+                public_origin = f"{proto}://{host}"
+            else:
+                public_origin = f"http://{DEFAULT_HOST}:{DEFAULT_PORT}"
+
+        origin_pattern = f"{public_origin}/*"
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for path in sorted(EXTENSION_DIR.rglob("*")):
-                if path.is_file() and path.name != ".DS_Store":
-                    archive.write(path, path.relative_to(EXTENSION_DIR))
+                if not path.is_file() or path.name == ".DS_Store":
+                    continue
+                rel = path.relative_to(EXTENSION_DIR).as_posix()
+                if rel == "config.js":
+                    archive.writestr(
+                        rel, f"globalThis.AA_DEFAULT_API = {json.dumps(public_origin)};\n"
+                    )
+                elif rel == "manifest.json":
+                    manifest = json.loads(path.read_text(encoding="utf-8"))
+                    if origin_pattern not in manifest.get("host_permissions", []):
+                        manifest.setdefault("host_permissions", []).append(origin_pattern)
+                    for cs in manifest.get("content_scripts", []):
+                        if origin_pattern not in cs.get("matches", []):
+                            cs.setdefault("matches", []).append(origin_pattern)
+                    archive.writestr(rel, json.dumps(manifest, indent=2) + "\n")
+                else:
+                    archive.write(path, rel)
         return Response(
             content=buf.getvalue(),
             media_type="application/zip",

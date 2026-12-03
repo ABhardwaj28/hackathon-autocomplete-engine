@@ -53,10 +53,11 @@ docker run -p 7860:7860 -e AA_API_KEY=your-secret autocomplete-assistant
 ./scripts/package_extension.sh
 ```
 
-This creates `dist/autocomplete-extension.zip`. Users can unzip it, load it via
-`chrome://extensions` → **Developer mode** → **Load unpacked**, and:
-- Set **API Endpoint → Server URL** (remote endpoints require `https://`; local `127.0.0.1`/`localhost` allows `http://`) and optional **API Key** in the extension popup.
+This creates `dist/autocomplete-extension.zip` (or download from `/download/extension.zip`
+on a live server, which pre-bakes that server's URL into `config.js` and `manifest.json`).
+Users unzip it, load it via `chrome://extensions` → **Developer mode** → **Load unpacked**, and:
 - Click **Enable on site** in the popup to grant per-site permission on any webpage (`textarea`, `text`/`search`/`email` `input`, `contenteditable`; password and payment fields are skipped).
+- Optionally customize **API Endpoint → Server URL** (remote endpoints require `https://`; local `127.0.0.1`/`localhost` allows `http://`) and **API Key** in the extension popup.
 - In unauthenticated public mode (`AA_ALLOW_REMOTE=1` without `AA_API_KEY`), `POST /settings` returns `403` so visitors cannot overwrite global defaults; per-request query controls still work.
 - Toggle **Learn from my typing (local only)** for consent-based on-device personalization stored solely in `chrome.storage.local` (never sent to the API).
 

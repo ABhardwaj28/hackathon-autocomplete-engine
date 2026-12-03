@@ -1,3 +1,7 @@
+importScripts("config.js");
+
+const DEFAULT_API = globalThis.AA_DEFAULT_API || "http://127.0.0.1:8765";
+
 function originPatternFor(urlString) {
   try {
     const url = new URL(urlString);
@@ -10,10 +14,14 @@ function originPatternFor(urlString) {
   }
 }
 
-function isLocalPad(urlString) {
+function isBuiltinPad(urlString) {
   try {
     const { origin } = new URL(urlString);
-    return origin === "http://127.0.0.1:8765" || origin === "http://localhost:8765";
+    return (
+      origin === "http://127.0.0.1:8765" ||
+      origin === "http://localhost:8765" ||
+      origin === DEFAULT_API
+    );
   } catch {
     return false;
   }
@@ -23,7 +31,7 @@ async function injectAssistant(tabId) {
   await chrome.scripting.insertCSS({ target: { tabId }, files: ["content.css"] });
   await chrome.scripting.executeScript({
     target: { tabId },
-    files: ["personalizer.js", "content.js"],
+    files: ["config.js", "personalizer.js", "content.js"],
   });
 }
 
@@ -47,7 +55,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  if (changeInfo.status !== "complete" || !tab.url || isLocalPad(tab.url)) {
+  if (changeInfo.status !== "complete" || !tab.url || isBuiltinPad(tab.url)) {
     return;
   }
   const pattern = originPatternFor(tab.url);

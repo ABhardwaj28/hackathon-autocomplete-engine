@@ -19,7 +19,7 @@
     mergeSuggestions: (_local, remote, limit = 5) => (remote || []).slice(0, limit),
   };
 
-  const DEFAULT_API_BASE = "http://127.0.0.1:8765";
+  const DEFAULT_API_BASE = globalThis.AA_DEFAULT_API || "http://127.0.0.1:8765";
   const DEBOUNCE_MS = 35;
   const EXCLUDED_TYPES = new Set([
     "password", "hidden", "number", "tel", "url", "date", "time",
@@ -51,11 +51,12 @@
   ghostHint.hidden = true;
   overlayRoot.appendChild(ghostHint);
 
-  const isLocalPad =
+  const isBuiltinPad =
     window.location.origin === "http://127.0.0.1:8765" ||
-    window.location.origin === "http://localhost:8765";
+    window.location.origin === "http://localhost:8765" ||
+    window.location.origin === DEFAULT_API_BASE;
 
-  let apiBase = hasExtension ? (isLocalPad ? window.location.origin : DEFAULT_API_BASE) : window.location.origin;
+  let apiBase = hasExtension ? (isBuiltinPad ? window.location.origin : DEFAULT_API_BASE) : window.location.origin;
   let apiKey = "";
   let settings = {
     topic: "general",
@@ -528,7 +529,7 @@
       if (hasExtension) {
         const stored = await chrome.storage.local.get({
           debug: false,
-          apiBase: isLocalPad ? window.location.origin : DEFAULT_API_BASE,
+          apiBase: isBuiltinPad ? window.location.origin : DEFAULT_API_BASE,
           apiKey: "",
           personalModel: PERSONALIZER.createModel(false),
         });
