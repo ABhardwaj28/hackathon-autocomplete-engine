@@ -1,0 +1,209 @@
+"""Local FastAPI service for the offline autocomplete writing assistant."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from autocomplete import DEFAULT_DATA_FILE, TrieIndex, ensure_dataset
+from continuation import (
+    DEFAULT_DATA_DIR,
+    Formality,
+    Presentation,
+    ProfileRegistry,
+    Scope,
+    Topic,
+    WritingAssistant,
+)
+
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8765
+DEFAULT_SETTINGS_FILE = Path("data/settings.json")
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+MAX_PREFIX_LEN = 64
+MAX_CONTEXT_LEN = 1000
+MAX_K = 5
+
+
+class SettingsModel(BaseModel):
+    topic: Topic = Topic.GENERAL
+    formality: Formality = Formality.FORMAL
+    scope: Scope = Scope.INCLUDE_NEXT
+    presentation: Presentation = Presentation.POPUP
+    k: int = Field(default=5, ge=1, le=MAX_K)
+
+
+class SettingsPatch(BaseModel):
+    topic: Topic | None = None
+    formality: Formality | None = None
+    scope: Scope | None = None
+    presentation: Presentation | None = None
+    k: int | None = Field(default=None, ge=1, le=MAX_K)
+
+
+class SuggestionItem(BaseModel):
+    text: str
+    confidence: float | None
+    source: str
+
+
+class DebugMetrics(BaseModel):
+    coverage: float | None = None
+    items_examined: int | None = None
+    total_words: int | None = None
+    work_saved_pct: float | None = None
+    scores: list[float | None] = Field(default_factory=list)
+
+
+class SuggestResponse(BaseModel):
+    suggestions: list[SuggestionItem]
+    topic: Topic
+    formality: Formality
+    scope: Scope
+    presentation: Presentation
+    debug: DebugMetrics | None = None
+
+
+class SettingsStore:
+    """Atomic local JSON persistence with in-memory cache for fast reads."""
+
+    def __init__(self, path: Path = DEFAULT_SETTINGS_FILE) -> None:
+        self.path = path
+        self._cached: SettingsModel | None = None
+
+    def load(self) -> SettingsModel:
+        if self._cached is None:
+            if self.path.exists():
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                self._cached = SettingsModel.model_validate(data)
+            else:
+                self._cached = SettingsModel()
+        return self._cached
+
+    def save(self, patch: SettingsPatch) -> SettingsModel:
+        current = self.load().model_dump()
+        current.update(patch.model_dump(exclude_none=True))
+        updated = SettingsModel.model_validate(current)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(updated.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self.path)
+        self._cached = updated
+        return updated
+
+
+def create_app(
+    assistant: WritingAssistant | None = None,
+    settings_path: Path = DEFAULT_SETTINGS_FILE,
+    data_file: Path = DEFAULT_DATA_FILE,
+    data_dir: Path = DEFAULT_DATA_DIR,
+) -> FastAPI:
+    """Build the FastAPI app bound for local-only use."""
+    if assistant is None:
+        trie = TrieIndex(ensure_dataset(data_file), k=MAX_K)
+        registry = ProfileRegistry(data_dir)
+        assistant = WritingAssistant(trie, registry)
+
+    store = SettingsStore(settings_path)
+    initial = store.load()
+    if (data_dir / f"ngrams_{initial.formality}.tsv.gz").exists():
+        assistant.registry.get(initial.topic, initial.formality)
+
+    app = FastAPI(title="Autocomplete Writing Assistant", version="1.0.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|chrome-extension://.*)$",
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/health")
+    def health() -> dict[str, object]:
+        return {
+            "status": "ok",
+            "host": DEFAULT_HOST,
+            "words": assistant.trie.total_words,
+        }
+
+    @app.get("/settings", response_model=SettingsModel)
+    def get_settings() -> SettingsModel:
+        return store.load()
+
+    @app.post("/settings", response_model=SettingsModel)
+    def post_settings(payload: SettingsPatch) -> SettingsModel:
+        return store.save(payload)
+
+    @app.get("/suggest", response_model=SuggestResponse)
+    def suggest(
+        q: Annotated[str, Query(max_length=MAX_PREFIX_LEN, pattern=r"^[A-Za-z']*$")] = "",
+        context: Annotated[str, Query(max_length=MAX_CONTEXT_LEN)] = "",
+        topic: Topic | None = None,
+        formality: Formality | None = None,
+        scope: Scope | None = None,
+        presentation: Presentation | None = None,
+        k: Annotated[int | None, Query(ge=1, le=MAX_K)] = None,
+        debug: bool = False,
+    ) -> SuggestResponse:
+        saved = store.load()
+        effective_topic = topic or saved.topic
+        effective_formality = formality or saved.formality
+        effective_scope = scope or saved.scope
+        effective_presentation = presentation or saved.presentation
+        effective_k = k if k is not None else saved.k
+
+        try:
+            res = assistant.suggest(
+                prefix=q.lower(),
+                context=context,
+                topic=effective_topic,
+                formality=effective_formality,
+                scope=effective_scope,
+                presentation=effective_presentation,
+                k=effective_k,
+                debug=True,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        items = [
+            SuggestionItem(text=s.text, confidence=s.confidence, source=s.source or "")
+            for s in res.suggestions
+        ]
+        debug_payload = (
+            DebugMetrics(
+                coverage=res.coverage,
+                items_examined=res.items_examined,
+                total_words=res.total_words,
+                work_saved_pct=res.work_saved_pct,
+                scores=[s.score for s in res.suggestions],
+            )
+            if debug
+            else None
+        )
+        return SuggestResponse(
+            suggestions=items,
+            topic=res.profile.topic,
+            formality=res.profile.formality,
+            scope=res.scope,
+            presentation=res.presentation,
+            debug=debug_payload,
+        )
+
+    return app
+
+
+def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> None:
+    if host not in LOCAL_HOSTS:
+        raise ValueError(f"Refusing non-localhost bind address: {host!r}")
+    import uvicorn
+
+    uvicorn.run(create_app(), host=host, port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    run_server()

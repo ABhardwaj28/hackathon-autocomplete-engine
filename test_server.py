@@ -1,0 +1,120 @@
+"""API tests for the local FastAPI service (Phase 3)."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from autocomplete import TrieIndex
+from continuation import ProfileRegistry, WritingAssistant
+from scripts.data_utils import write_gz_tsv
+from server import create_app, run_server
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.data_dir = root / "generated"
+        self.settings_path = root / "settings.json"
+
+        write_gz_tsv(self.data_dir / "ngrams_formal.tsv.gz", ["2\tthe cat\t100"])
+        write_gz_tsv(self.data_dir / "ngrams_informal.tsv.gz", ["2\tthe buddy\t80"])
+        write_gz_tsv(self.data_dir / "phrases.tsv.gz", ["the cat sat\t100\t3"])
+        write_gz_tsv(self.data_dir / "technology_terms.tsv.gz", ["api\t1.0\tmdn"])
+        write_gz_tsv(self.data_dir / "food_terms.tsv.gz", ["pizza\t1.0\twikipedia"])
+
+        trie = TrieIndex([("apple", 0.9), ("apply", 0.5), ("banana", 0.4)], k=5)
+        assistant = WritingAssistant(trie, ProfileRegistry(self.data_dir))
+        self.client = TestClient(
+            create_app(
+                assistant=assistant,
+                settings_path=self.settings_path,
+                data_dir=self.data_dir,
+            )
+        )
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_health(self) -> None:
+        res = self.client.get("/health")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["host"], "127.0.0.1")
+        self.assertEqual(body["words"], 3)
+
+    def test_settings_persistence_and_partial_update(self) -> None:
+        initial = self.client.get("/settings")
+        self.assertEqual(initial.status_code, 200)
+        self.assertEqual(initial.json()["topic"], "general")
+
+        updated = self.client.post(
+            "/settings",
+            json={"topic": "technology", "formality": "informal", "k": 3},
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["topic"], "technology")
+        self.assertEqual(updated.json()["formality"], "informal")
+        self.assertEqual(updated.json()["scope"], "include-next")
+
+        persisted = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(persisted["topic"], "technology")
+        self.assertEqual(persisted["k"], 3)
+
+    def test_suggest_current_word_and_next_word(self) -> None:
+        word_res = self.client.get("/suggest", params={"q": "ap", "k": 2})
+        self.assertEqual(word_res.status_code, 200)
+        body = word_res.json()
+        self.assertEqual(
+            body["suggestions"],
+            [
+                {"text": "apple", "confidence": None, "source": "trie"},
+                {"text": "apply", "confidence": None, "source": "trie"},
+            ],
+        )
+        self.assertIsNone(body["debug"])
+
+        next_res = self.client.get(
+            "/suggest",
+            params={"context": "the", "scope": "include-next", "debug": "true"},
+        )
+        self.assertEqual(next_res.status_code, 200)
+        nxt = next_res.json()
+        self.assertEqual(nxt["suggestions"][0]["text"], "cat sat")
+        self.assertEqual(nxt["suggestions"][0]["source"], "ngram:2")
+        self.assertAlmostEqual(nxt["suggestions"][0]["confidence"], 1.0)
+        self.assertAlmostEqual(nxt["debug"]["coverage"], 1.0)
+
+    def test_suggest_uses_saved_settings_and_validates_inputs(self) -> None:
+        self.client.post("/settings", json={"formality": "informal", "scope": "current-only"})
+        res = self.client.get("/suggest", params={"context": "the"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["suggestions"], [])
+        self.assertEqual(res.json()["formality"], "informal")
+
+        for bad_params in (
+            {"k": 0},
+            {"k": 6},
+            {"topic": "sports"},
+            {"formality": "slang"},
+            {"scope": "everywhere"},
+            {"q": "two words"},
+            {"q": "a" * 65},
+            {"context": "x" * 1001},
+        ):
+            bad = self.client.get("/suggest", params=bad_params)
+            self.assertEqual(bad.status_code, 422, f"expected 422 for {bad_params}")
+
+    def test_refuses_non_localhost_bind(self) -> None:
+        with self.assertRaises(ValueError):
+            run_server(host="0.0.0.0")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
