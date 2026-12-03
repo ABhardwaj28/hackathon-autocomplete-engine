@@ -31,7 +31,9 @@ The user can set four controls:
 ## Include-next policy
 
 - Default to exactly **one** next word.
-- Promote to a **2–5 word continuation** only when bundled n-gram or phrase-fixture support exceeds a documented confidence threshold.
+- Promote to a **2–5 word continuation** only when both conditions hold:
+  - the phrase occurs at least **50 times** in the bundled corpus; and
+  - `phrase_count / context_count >= 0.30`.
 - Show confidence/source only in debug output, not in the normal UI.
 - Use a context window of the last **12 tokens** and n-grams up to **5**.
 
@@ -51,7 +53,7 @@ Formal and informal are implemented as a heuristic in V1: separate n-gram counts
 | Food vocabulary | Small Wikipedia food/cooking subset | CC BY-SA; attribution required |
 | Phrase fixture | Kaggle `krishnadubeyyy/autocomplete-keywords-10-english-markets` | CC BY 4.0; attribution required |
 
-All sources and licenses are recorded in `NOTICE.md`.
+All sources and licenses will be recorded in `NOTICE.md` during Phase 1. That file does not exist yet.
 
 The Kaggle dataset `zq1200/google-autocomplete-data-for-dataset` is **not** used as core data: it is tiny, single-topic, and scraped from Google.
 
