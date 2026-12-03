@@ -8,6 +8,14 @@ from typing import Iterable, TypeVar
 
 MAX_TOTAL_BYTES = 50 * 1024 * 1024
 
+STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "had",
+    "has", "have", "he", "her", "his", "i", "in", "is", "it", "its", "of",
+    "on", "or", "our", "she", "that", "the", "their", "them", "there",
+    "these", "they", "this", "to", "was", "we", "were", "will", "with",
+    "you", "your",
+}
+
 T = TypeVar("T")
 
 

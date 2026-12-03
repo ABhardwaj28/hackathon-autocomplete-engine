@@ -22,7 +22,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from data_utils import MAX_TOTAL_BYTES, rank_by_score, sha256_file
+from data_utils import MAX_TOTAL_BYTES, STOPWORDS, rank_by_score, sha256_file
 
 BASE_WORDS_URL = "https://raw.githubusercontent.com/dwyl/english-words/master/words_alpha.txt"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
@@ -77,14 +77,6 @@ MDN_PATHS = [
 TOP_LIMITS = {1: 50_000, 2: 120_000, 3: 120_000, 4: 60_000, 5: 30_000}
 SUBTITLE_ROW_LIMIT = 150_000
 SCORE_FLOOR = 1e-12
-
-STOPWORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "had",
-    "has", "have", "he", "her", "his", "i", "in", "is", "it", "its", "of",
-    "on", "or", "our", "she", "that", "the", "their", "them", "there",
-    "these", "they", "this", "to", "was", "we", "were", "will", "with",
-    "you", "your",
-}
 
 TOKEN_RE = re.compile(r"[a-z]+(?:'[a-z]+)?")
 TITLE_RE = re.compile(r"^title:\s*(.+)$", re.MULTILINE)
