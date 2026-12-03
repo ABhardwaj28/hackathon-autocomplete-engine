@@ -52,7 +52,7 @@ For each query we report:
 - `items_examined = prefix_length + number_of_cached_candidates_read`
 - `brute_force_words = N = 235,976`
 - `work_saved_pct = 100 × (1 − items_examined / N)`
-- measured speedup: brute-force time ÷ average indexed query time (1,000 runs)
+- measured speedup: average brute-force time ÷ average indexed query time, both over the same 100 runs
 
 This is an honest comparison: both methods return the same top-`k` results,
 verified by `python3 main.py check`.
@@ -61,9 +61,9 @@ verified by `python3 main.py check`.
 
 | Prefix | Items examined | Work saved | Brute force | Index | Speedup |
 |---|---:|---:|---:|---:|---:|
-| `app` | 8 / 235,976 | 99.9966% | 5.67 ms | 0.001 ms | ~6,850x |
-| `he` | 7 / 235,976 | 99.9970% | 5.63 ms | 0.001 ms | ~7,340x |
-| `had` | 8 / 235,976 | 99.9966% | 5.57 ms | 0.001 ms | ~6,970x |
+| `app` | 8 / 235,976 | 99.9966% | 5.77 ms | 0.001 ms | ~4,560x |
+| `he` | 7 / 235,976 | 99.9970% | 5.77 ms | 0.001 ms | ~5,670x |
+| `had` | 8 / 235,976 | 99.9966% | 5.74 ms | 0.001 ms | ~5,230x |
 
 Timing numbers vary slightly by machine; the work-saved numbers are exact.
 
@@ -85,4 +85,6 @@ less dramatic for short prefixes.
 
 - `autocomplete.py` — dataset generation, trie index, brute force, benchmark
 - `main.py` — CLI (`demo`, `check`, `query`, `build-data`)
+- `test_autocomplete.py` — 8 unit tests
 - `data/words_popularity.tsv` — committed dataset
+- `demo_output.txt` — saved backup of the demo run

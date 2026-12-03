@@ -153,10 +153,12 @@ class Benchmark:
 
 
 def benchmark(records: list[tuple[str, float]], index: TrieIndex,
-              prefix: str, k: int = 5, repeat: int = 1000) -> Benchmark:
+              prefix: str, k: int = 5, repeat: int = 100) -> Benchmark:
+    # Measure both methods the same way: averaged over the same repeat count.
     t0 = time.perf_counter()
-    reference = brute_force(records, prefix, k)
-    brute_seconds = time.perf_counter() - t0
+    for _ in range(repeat):
+        reference = brute_force(records, prefix, k)
+    brute_seconds = (time.perf_counter() - t0) / repeat
 
     t0 = time.perf_counter()
     for _ in range(repeat):

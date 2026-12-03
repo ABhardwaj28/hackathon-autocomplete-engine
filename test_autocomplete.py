@@ -61,12 +61,14 @@ class AutocompleteTests(unittest.TestCase):
                          brute_force(self.records, "had", effective))
 
     def test_ties_are_resolved_consistently(self) -> None:
-        # Equal scores: both index and brute force break ties by word descending.
-        records = [("banana", 1.0), ("apple", 1.0), ("cherry", 1.0)]
+        # Two words with the same prefix AND the same score: a real tie.
+        records = [("apple", 1.0), ("apricot", 1.0), ("banana", 1.0)]
         index = TrieIndex(records, k=2)
-        self.assertEqual(index.suggest("a", 2).suggestions,
-                         brute_force(records, "a", 2))
-        self.assertEqual(index.suggest("a", 2).suggestions[0][0], "apple")
+        actual = index.suggest("a", 2).suggestions
+        expected = brute_force(records, "a", 2)
+        self.assertEqual(len(expected), 2)
+        self.assertEqual(actual, expected)
+        self.assertEqual([word for word, _ in actual], ["apricot", "apple"])
 
     def test_deterministic_dataset_generation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

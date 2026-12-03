@@ -8,7 +8,7 @@ Prefix "app"
   4. appeasement          score 0.000333667
   5. appendancy           score 0.0001972
   Work: index checked 8 of 235,976 items (99.9966% less work)
-  Time: brute 6.519 ms | index 0.001 ms | 7,512x faster
+  Time: brute 5.936 ms | index 0.001 ms | 4,735x faster
 
 Prefix "he"
   1. heterodromy          score 0.0169492
@@ -17,7 +17,7 @@ Prefix "he"
   4. heptangular          score 0.00694444
   5. hepatopexy           score 0.00636943
   Work: index checked 7 of 235,976 items (99.9970% less work)
-  Time: brute 6.031 ms | index 0.001 ms | 7,441x faster
+  Time: brute 5.921 ms | index 0.001 ms | 5,661x faster
 
 Prefix "had"
   1. hadbot               score 6.84932e-05
@@ -26,8 +26,8 @@ Prefix "had"
   4. hadj                 score 2.02782e-05
   5. hadrome              score 1.34998e-05
   Work: index checked 8 of 235,976 items (99.9966% less work)
-  Time: brute 5.764 ms | index 0.001 ms | 6,767x faster
+  Time: brute 5.828 ms | index 0.001 ms | 5,271x faster
 
 Summary
   All prefixes: at least 99.9966% less work
-  Slowest measured speedup: 6,767x
+  Slowest measured speedup: 4,735x
