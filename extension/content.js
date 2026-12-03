@@ -64,6 +64,7 @@
   let suggestions = [];
   let activeIndex = 0;
   let activePrefix = "";
+  let activeCaret = 0;
   let timerId = null;
   let inFlight = null;
   let suppressNextSuggest = false;
@@ -104,14 +105,19 @@
     return null;
   }
 
-  function clearSuggestions() {
-    suggestions = [];
-    activeIndex = 0;
-    activePrefix = "";
+  function hideOverlay() {
     popup.hidden = true;
     popup.replaceChildren();
     ghostHint.hidden = true;
     mirror.replaceChildren();
+  }
+
+  function clearSuggestions() {
+    suggestions = [];
+    activeIndex = 0;
+    activePrefix = "";
+    activeCaret = 0;
+    hideOverlay();
   }
 
   function formatMeta(item) {
@@ -137,16 +143,15 @@
   }
 
   function render() {
-    if (!suggestions.length) {
-      popup.hidden = true;
-      ghostHint.hidden = true;
-      mirror.replaceChildren();
+    if (!suggestions.length || editor.selectionStart !== activeCaret) {
+      hideOverlay();
       return;
     }
 
     syncMirrorBox();
     const caret = editor.selectionStart;
     const before = editor.value.slice(0, caret);
+    const hasTrailingText = /\S/.test(editor.value.slice(caret));
     const current = suggestions[activeIndex];
 
     mirror.replaceChildren();
@@ -156,23 +161,28 @@
 
     if (settings.presentation === "ghost") {
       const remainder = ghostRemainder(current);
-      if (remainder) {
+      if (remainder && !hasTrailingText) {
         const ghostSpan = document.createElement("span");
         ghostSpan.className = "aa-ghost";
         ghostSpan.textContent = remainder;
         anchor.appendChild(ghostSpan);
       }
       mirror.appendChild(anchor);
+      mirror.scrollTop = editor.scrollTop;
+      mirror.scrollLeft = editor.scrollLeft;
       popup.hidden = true;
 
       const meta = formatMeta(current);
       const nav = suggestions.length > 1 ? `${activeIndex + 1}/${suggestions.length} · ` : "";
-      ghostHint.textContent = `${nav}Tab accept${meta ? ` · ${meta}` : ""}`;
+      const preview = hasTrailingText && remainder ? `${current.text} · ` : "";
+      ghostHint.textContent = `${nav}${preview}Tab accept${meta ? ` · ${meta}` : ""}`;
       ghostHint.hidden = !remainder;
       return;
     }
 
     mirror.appendChild(anchor);
+    mirror.scrollTop = editor.scrollTop;
+    mirror.scrollLeft = editor.scrollLeft;
     ghostHint.hidden = true;
 
     const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 24;
@@ -214,7 +224,8 @@
 
   function acceptSuggestion() {
     const item = suggestions[activeIndex];
-    if (!item) {
+    if (!item || editor.selectionStart !== activeCaret) {
+      clearSuggestions();
       return;
     }
     const caret = editor.selectionStart;
@@ -244,6 +255,7 @@
       formality: settings.formality,
       scope: settings.scope,
       presentation: settings.presentation,
+      debug: String(debugMode),
     });
 
     try {
@@ -256,6 +268,7 @@
       }
       const data = await res.json();
       activePrefix = query.q;
+      activeCaret = editor.selectionStart;
       suggestions = data.suggestions || [];
       activeIndex = 0;
       render();
@@ -311,9 +324,14 @@
 
   editor.addEventListener("input", scheduleSuggest);
   editor.addEventListener("scroll", render);
+  editor.addEventListener("click", clearSuggestions);
   editor.addEventListener("blur", () => setTimeout(clearSuggestions, 120));
   editor.addEventListener("keydown", (event) => {
     if (!suggestions.length) {
+      return;
+    }
+    if (["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(event.key)) {
+      clearSuggestions();
       return;
     }
     if (event.key === "ArrowDown") {

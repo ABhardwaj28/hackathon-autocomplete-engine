@@ -20,8 +20,8 @@
         healthDot.classList.add("ok");
       }
       if (settingsRes.ok) {
-        const s = await settingsRes.json();
-        profilePill.textContent = `${s.topic} · ${s.formality} · ${s.scope} · ${s.presentation}`;
+        const settings = await settingsRes.json();
+        profilePill.textContent = `${settings.topic} · ${settings.formality} · ${settings.scope} · ${settings.presentation}`;
       }
     } catch {
       healthDot.classList.remove("ok");
