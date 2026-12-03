@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 
 from autocomplete import DEFAULT_DATA_FILE, TrieIndex, ensure_dataset
@@ -35,7 +36,6 @@ class SettingsModel(BaseModel):
     formality: Formality = Formality.FORMAL
     scope: Scope = Scope.INCLUDE_NEXT
     presentation: Presentation = Presentation.POPUP
-    k: int = Field(default=5, ge=1, le=MAX_K)
 
 
 class SettingsPatch(BaseModel):
@@ -43,7 +43,6 @@ class SettingsPatch(BaseModel):
     formality: Formality | None = None
     scope: Scope | None = None
     presentation: Presentation | None = None
-    k: int | None = Field(default=None, ge=1, le=MAX_K)
 
 
 class SuggestionItem(BaseModel):
@@ -70,19 +69,23 @@ class SuggestResponse(BaseModel):
 
 
 class SettingsStore:
-    """Atomic local JSON persistence with in-memory cache for fast reads."""
+    """Atomic local JSON persistence with mtime-checked cache."""
 
     def __init__(self, path: Path = DEFAULT_SETTINGS_FILE) -> None:
         self.path = path
         self._cached: SettingsModel | None = None
+        self._mtime_ns: int | None = None
 
     def load(self) -> SettingsModel:
-        if self._cached is None:
-            if self.path.exists():
-                data = json.loads(self.path.read_text(encoding="utf-8"))
-                self._cached = SettingsModel.model_validate(data)
-            else:
-                self._cached = SettingsModel()
+        if not self.path.exists():
+            self._cached = SettingsModel()
+            self._mtime_ns = None
+            return self._cached
+        mtime_ns = self.path.stat().st_mtime_ns
+        if self._cached is None or mtime_ns != self._mtime_ns:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            self._cached = SettingsModel.model_validate(data)
+            self._mtime_ns = mtime_ns
         return self._cached
 
     def save(self, patch: SettingsPatch) -> SettingsModel:
@@ -94,6 +97,7 @@ class SettingsStore:
         tmp.write_text(updated.model_dump_json(indent=2) + "\n", encoding="utf-8")
         tmp.replace(self.path)
         self._cached = updated
+        self._mtime_ns = self.path.stat().st_mtime_ns
         return updated
 
 
@@ -103,7 +107,7 @@ def create_app(
     data_file: Path = DEFAULT_DATA_FILE,
     data_dir: Path = DEFAULT_DATA_DIR,
 ) -> FastAPI:
-    """Build the FastAPI app bound for local-only use."""
+    """Build the FastAPI app restricted to local hosts."""
     if assistant is None:
         trie = TrieIndex(ensure_dataset(data_file), k=MAX_K)
         registry = ProfileRegistry(data_dir)
@@ -111,13 +115,18 @@ def create_app(
 
     store = SettingsStore(settings_path)
     initial = store.load()
-    if (data_dir / f"ngrams_{initial.formality}.tsv.gz").exists():
+    active_data_dir = assistant.registry.data_dir
+    if (active_data_dir / f"ngrams_{initial.formality}.tsv.gz").exists():
         assistant.registry.get(initial.topic, initial.formality)
 
     app = FastAPI(title="Autocomplete Writing Assistant", version="1.0.0")
     app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"],
+    )
+    app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|chrome-extension://.*)$",
+        allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
@@ -146,30 +155,20 @@ def create_app(
         formality: Formality | None = None,
         scope: Scope | None = None,
         presentation: Presentation | None = None,
-        k: Annotated[int | None, Query(ge=1, le=MAX_K)] = None,
+        k: Annotated[int, Query(ge=1, le=MAX_K)] = MAX_K,
         debug: bool = False,
     ) -> SuggestResponse:
         saved = store.load()
-        effective_topic = topic or saved.topic
-        effective_formality = formality or saved.formality
-        effective_scope = scope or saved.scope
-        effective_presentation = presentation or saved.presentation
-        effective_k = k if k is not None else saved.k
-
-        try:
-            res = assistant.suggest(
-                prefix=q.lower(),
-                context=context,
-                topic=effective_topic,
-                formality=effective_formality,
-                scope=effective_scope,
-                presentation=effective_presentation,
-                k=effective_k,
-                debug=True,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-
+        res = assistant.suggest(
+            prefix=q.lower(),
+            context=context,
+            topic=topic or saved.topic,
+            formality=formality or saved.formality,
+            scope=scope or saved.scope,
+            presentation=presentation or saved.presentation,
+            k=k,
+            debug=True,
+        )
         items = [
             SuggestionItem(text=s.text, confidence=s.confidence, source=s.source or "")
             for s in res.suggestions

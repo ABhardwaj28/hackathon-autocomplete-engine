@@ -56,7 +56,7 @@ class ServerTests(unittest.TestCase):
 
         updated = self.client.post(
             "/settings",
-            json={"topic": "technology", "formality": "informal", "k": 3},
+            json={"topic": "technology", "formality": "informal"},
         )
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["topic"], "technology")
@@ -65,7 +65,7 @@ class ServerTests(unittest.TestCase):
 
         persisted = json.loads(self.settings_path.read_text(encoding="utf-8"))
         self.assertEqual(persisted["topic"], "technology")
-        self.assertEqual(persisted["k"], 3)
+        self.assertEqual(persisted["formality"], "informal")
 
     def test_suggest_current_word_and_next_word(self) -> None:
         word_res = self.client.get("/suggest", params={"q": "ap", "k": 2})
@@ -114,6 +114,8 @@ class ServerTests(unittest.TestCase):
     def test_refuses_non_localhost_bind(self) -> None:
         with self.assertRaises(ValueError):
             run_server(host="0.0.0.0")
+        rejected = self.client.get("/health", headers={"Host": "evil.example.com"})
+        self.assertEqual(rejected.status_code, 400)
 
 
 if __name__ == "__main__":
