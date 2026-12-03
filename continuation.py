@@ -8,6 +8,7 @@ validation — all stdlib-only and offline.
 from __future__ import annotations
 
 import gzip
+import threading
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
@@ -224,17 +225,35 @@ def validate_controls(
 class DomainProfile:
     """One loaded (topic, formality) configuration."""
 
-    def __init__(self, topic: str | Topic, formality: str | Formality,
-                 data_dir: Path = DEFAULT_DATA_DIR) -> None:
+    def __init__(
+        self,
+        topic: str | Topic,
+        formality: str | Formality,
+        data_dir: Path = DEFAULT_DATA_DIR,
+        *,
+        ngrams: dict[int, dict[str, list[tuple[str, int]]]] | None = None,
+        phrase_index: _PhraseIndex | None = None,
+        terms: dict[str, float] | None = None,
+    ) -> None:
         self.key, _, _ = validate_controls(topic, formality)
         self.topic = self.key.topic
         self.formality = self.key.formality
-        self.ngrams = load_ngrams(data_dir / f"ngrams_{self.formality}.tsv.gz")
-        self._phrase_index = load_phrase_index(data_dir / "phrases.tsv.gz")
-        term_file = TOPIC_TERM_FILES.get(self.topic)
-        if self.topic == Topic.PHRASE:
+        self.ngrams = (
+            ngrams
+            if ngrams is not None
+            else load_ngrams(data_dir / f"ngrams_{self.formality}.tsv.gz")
+        )
+        self._phrase_index = (
+            phrase_index
+            if phrase_index is not None
+            else load_phrase_index(data_dir / "phrases.tsv.gz")
+        )
+        if terms is not None:
+            self.terms = terms
+        elif self.topic == Topic.PHRASE:
             self.terms = self._phrase_index.word_weights
         else:
+            term_file = TOPIC_TERM_FILES.get(self.topic)
             self.terms = load_terms(data_dir / term_file) if term_file else {}
         self.style_terms = STYLE_LEXICON[self.formality]
 
@@ -258,17 +277,43 @@ class DomainProfile:
 
 
 class ProfileRegistry:
-    """Loads each profile once and reuses it."""
+    """Thread-safe registry sharing n-gram and phrase tables across profiles."""
 
     def __init__(self, data_dir: Path = DEFAULT_DATA_DIR) -> None:
         self.data_dir = data_dir
+        self._lock = threading.Lock()
         self._cache: dict[ProfileKey, DomainProfile] = {}
+        self._ngrams_by_formality: dict[Formality, dict[int, dict[str, list[tuple[str, int]]]]] = {}
+        self._phrase_index: _PhraseIndex | None = None
+        self._terms_by_topic: dict[Topic, dict[str, float]] = {}
 
     def get(self, topic: str | Topic, formality: str | Formality) -> DomainProfile:
         key, _, _ = validate_controls(topic, formality)
-        if key not in self._cache:
-            self._cache[key] = DomainProfile(key.topic, key.formality, self.data_dir)
-        return self._cache[key]
+        with self._lock:
+            if key not in self._cache:
+                if key.formality not in self._ngrams_by_formality:
+                    self._ngrams_by_formality[key.formality] = load_ngrams(
+                        self.data_dir / f"ngrams_{key.formality}.tsv.gz"
+                    )
+                if self._phrase_index is None:
+                    self._phrase_index = load_phrase_index(self.data_dir / "phrases.tsv.gz")
+                if key.topic not in self._terms_by_topic:
+                    if key.topic == Topic.PHRASE:
+                        self._terms_by_topic[key.topic] = self._phrase_index.word_weights
+                    else:
+                        term_file = TOPIC_TERM_FILES.get(key.topic)
+                        self._terms_by_topic[key.topic] = (
+                            load_terms(self.data_dir / term_file) if term_file else {}
+                        )
+                self._cache[key] = DomainProfile(
+                    key.topic,
+                    key.formality,
+                    self.data_dir,
+                    ngrams=self._ngrams_by_formality[key.formality],
+                    phrase_index=self._phrase_index,
+                    terms=self._terms_by_topic[key.topic],
+                )
+            return self._cache[key]
 
 
 class NgramContinuation:

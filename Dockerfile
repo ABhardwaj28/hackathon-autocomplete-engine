@@ -13,8 +13,8 @@ COPY data/generated/ data/generated/
 RUN pip install --no-cache-dir .
 
 ENV AA_ALLOW_REMOTE=1
-ENV AA_PORT=8000
+ENV AA_PORT=7860
 ENV AA_RATE_LIMIT_PER_MIN=120
-EXPOSE 8000
+EXPOSE 7860
 
 CMD ["python", "server.py"]

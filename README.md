@@ -22,19 +22,25 @@ the Chrome extension when loaded.
 
 ## Public API Deployment & Shareable Extension
 
-### 1. Host the API publicly (Docker / Render)
+### 1. Host the API publicly (Hugging Face Spaces, Render, or Docker)
 
-The repository includes [Dockerfile](Dockerfile) and [render.yaml](render.yaml).
+**Recommended permanent free host: Hugging Face Spaces (Docker SDK)** — gives
+16 GB RAM free with no credit card required (`Dockerfile` defaults to port `7860`):
+
+1. Create a free Docker Space at `https://huggingface.co/new-space` (choose **Docker → Blank**).
+2. Add this repo (or mirror from GitHub) — `Dockerfile` listens on `0.0.0.0:7860` (and honors `$PORT` on Render/Cloud Run).
+
+The repository also includes [Dockerfile](Dockerfile) and [render.yaml](render.yaml).
 Environment variables:
 
 - `AA_ALLOW_REMOTE=1` — enables remote binding (`0.0.0.0`) and configurable CORS (`AA_CORS_ORIGINS`, default `*`).
-- `AA_PORT` / `PORT` — listening port (defaults to `8765` locally, `8000` in Docker).
+- `AA_PORT` / `PORT` — listening port (defaults to `8765` locally, `7860` in Docker).
 - `AA_API_KEY` — optional shared key required via `X-API-Key` on `/suggest` and `/settings`.
 - `AA_RATE_LIMIT_PER_MIN` — optional per-IP limit (default `120` in Docker, `0` locally).
 
 ```bash
 docker build -t autocomplete-assistant .
-docker run -p 8000:8000 -e AA_API_KEY=your-secret autocomplete-assistant
+docker run -p 7860:7860 -e AA_API_KEY=your-secret autocomplete-assistant
 ```
 
 ### 2. Package & share the Chrome extension
