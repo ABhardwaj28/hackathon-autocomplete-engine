@@ -10,6 +10,7 @@ from __future__ import annotations
 import gzip
 from collections import defaultdict
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Iterator, NamedTuple
 
@@ -22,10 +23,31 @@ MAX_NGRAM_ORDER = 5
 MIN_PHRASE_COUNT = 50
 MIN_PHRASE_RATIO = 0.30
 
-TOPICS = ("general", "technology", "food")
-FORMALITIES = ("formal", "informal")
-SCOPES = ("current-only", "include-next")
-PRESENTATIONS = ("popup", "ghost")
+class Topic(StrEnum):
+    GENERAL = "general"
+    TECHNOLOGY = "technology"
+    FOOD = "food"
+
+
+class Formality(StrEnum):
+    FORMAL = "formal"
+    INFORMAL = "informal"
+
+
+class Scope(StrEnum):
+    CURRENT_ONLY = "current-only"
+    INCLUDE_NEXT = "include-next"
+
+
+class Presentation(StrEnum):
+    POPUP = "popup"
+    GHOST = "ghost"
+
+
+TOPICS = tuple(t.value for t in Topic)
+FORMALITIES = tuple(f.value for f in Formality)
+SCOPES = tuple(s.value for s in Scope)
+PRESENTATIONS = tuple(p.value for p in Presentation)
 
 TOPIC_TERM_FILES = {
     "technology": "technology_terms.tsv.gz",
@@ -55,12 +77,8 @@ STYLE_LEXICON: dict[str, dict[str, float]] = {
 
 
 class ProfileKey(NamedTuple):
-    topic: str
-    formality: str
-
-    @property
-    def label(self) -> str:
-        return f"{self.topic}:{self.formality}"
+    topic: Topic
+    formality: Formality
 
 
 @dataclass(frozen=True)
@@ -98,16 +116,16 @@ class _Candidate:
 @dataclass
 class AssistantSuggestion:
     text: str
-    score: float
-    confidence: float | None
-    source: str
+    score: float | None = None
+    confidence: float | None = None
+    source: str | None = None
 
 
 @dataclass
 class AssistantResponse:
     suggestions: list[AssistantSuggestion]
-    scope: str
-    presentation: str
+    scope: Scope
+    presentation: Presentation
     profile: ProfileKey
     coverage: float | None = None
     items_examined: int | None = None
@@ -150,55 +168,48 @@ def load_phrase_index(
     """Index phrase prefixes to their best eligible continuation and prefix total."""
     best_by_prefix: dict[str, _PhraseEntry] = {}
     prefix_totals: dict[str, int] = defaultdict(int)
-    for keyword, count_s, word_count_s in _iter_gz_tsv(path):
+    for phrase, count_s, word_count_s in _iter_gz_tsv(path):
         count = int(count_s)
         word_count = int(word_count_s)
-        words = keyword.split(" ")
+        words = phrase.split(" ")
         for split in range(1, min(len(words), 5)):
             prefix = " ".join(words[:split])
             prefix_totals[prefix] += count
-            if 2 <= word_count <= 5 and count >= MIN_PHRASE_COUNT:
+            if 2 <= word_count <= 9 and count >= MIN_PHRASE_COUNT:
                 prev = best_by_prefix.get(prefix)
-                if prev is None or (count, keyword) > (prev.count, prev.phrase):
-                    best_by_prefix[prefix] = _PhraseEntry(keyword, count)
+                if prev is None or (count, phrase) > (prev.count, prev.phrase):
+                    best_by_prefix[prefix] = _PhraseEntry(phrase, count)
     return best_by_prefix, dict(prefix_totals)
 
 
 def validate_controls(
-    topic: str,
-    formality: str,
-    scope: str = "include-next",
-    presentation: str = "popup",
-) -> ProfileKey:
-    if topic not in TOPICS:
-        raise ValueError(f"unknown topic: {topic}")
-    if formality not in FORMALITIES:
-        raise ValueError(f"unknown formality: {formality}")
-    if scope not in SCOPES:
-        raise ValueError(f"unknown scope: {scope}")
-    if presentation not in PRESENTATIONS:
-        raise ValueError(f"unknown presentation: {presentation}")
-    return ProfileKey(topic, formality)
+    topic: str | Topic,
+    formality: str | Formality,
+    scope: str | Scope = Scope.INCLUDE_NEXT,
+    presentation: str | Presentation = Presentation.POPUP,
+) -> tuple[ProfileKey, Scope, Presentation]:
+    return (
+        ProfileKey(Topic(topic), Formality(formality)),
+        Scope(scope),
+        Presentation(presentation),
+    )
 
 
 class DomainProfile:
     """One loaded (topic, formality) configuration."""
 
-    def __init__(self, topic: str, formality: str, data_dir: Path = DEFAULT_DATA_DIR) -> None:
-        self.key = validate_controls(topic, formality)
-        self.topic = topic
-        self.formality = formality
-        self.ngrams = load_ngrams(data_dir / f"ngrams_{formality}.tsv.gz")
+    def __init__(self, topic: str | Topic, formality: str | Formality,
+                 data_dir: Path = DEFAULT_DATA_DIR) -> None:
+        self.key, _, _ = validate_controls(topic, formality)
+        self.topic = self.key.topic
+        self.formality = self.key.formality
+        self.ngrams = load_ngrams(data_dir / f"ngrams_{self.formality}.tsv.gz")
         self._phrase_by_prefix, self._phrase_prefix_totals = load_phrase_index(
             data_dir / "phrases.tsv.gz"
         )
-        term_file = TOPIC_TERM_FILES.get(topic)
+        term_file = TOPIC_TERM_FILES.get(self.topic)
         self.terms = load_terms(data_dir / term_file) if term_file else {}
-        self.style_terms = STYLE_LEXICON[formality]
-
-    @property
-    def name(self) -> str:
-        return self.key.label
+        self.style_terms = STYLE_LEXICON[self.formality]
 
     def matches_for(self, order: int, prefix: str) -> list[tuple[str, int]]:
         return self.ngrams[order].get(prefix, [])
@@ -221,10 +232,10 @@ class ProfileRegistry:
         self.data_dir = data_dir
         self._cache: dict[ProfileKey, DomainProfile] = {}
 
-    def get(self, topic: str, formality: str) -> DomainProfile:
-        key = validate_controls(topic, formality)
+    def get(self, topic: str | Topic, formality: str | Formality) -> DomainProfile:
+        key, _, _ = validate_controls(topic, formality)
         if key not in self._cache:
-            self._cache[key] = DomainProfile(topic, formality, self.data_dir)
+            self._cache[key] = DomainProfile(key.topic, key.formality, self.data_dir)
         return self._cache[key]
 
 
@@ -241,6 +252,8 @@ class NgramContinuation:
         highest_matched_order = 0
 
         for order in range(attempted, 0, -1):
+            if order == 1 and len(candidates) >= k:
+                break
             prefix = " ".join(tokens[-(order - 1):]) if order > 1 else ""
             matches = self.profile.matches_for(order, prefix)
             if not matches:
@@ -255,8 +268,6 @@ class NgramContinuation:
                 prev = candidates.get(word)
                 if prev is None or score > prev.score:
                     candidates[word] = _Candidate(word, score, count, total, order)
-            if len(candidates) >= k:
-                break
 
         if not candidates:
             return ContinuationResponse([], 0.0, len(tokens), self.profile.key)
@@ -278,7 +289,7 @@ class NgramContinuation:
     def _promote(self, tokens: list[str], candidate: _Candidate) -> str | None:
         if not _meets_threshold(candidate.count, candidate.total):
             return None
-        max_span = min(3, len(tokens))
+        max_span = min(4, len(tokens))
         for span in range(max_span, 0, -1):
             typed_prefix = " ".join(tokens[-span:])
             seed = f"{typed_prefix} {candidate.word}"
@@ -291,7 +302,27 @@ class NgramContinuation:
                 entry.count, max(candidate.total, phrase_context_count)
             ):
                 return " ".join(remaining)
-        return None
+        return self._extend_from_ngrams(tokens, candidate.word)
+
+    def _extend_from_ngrams(self, tokens: list[str], first_word: str) -> str | None:
+        extension = [first_word]
+        tail = [*tokens, first_word]
+        while len(extension) < 5:
+            next_word = None
+            for order in range(min(MAX_NGRAM_ORDER, len(tail) + 1), 1, -1):
+                matches = self.profile.matches_for(order, " ".join(tail[-(order - 1):]))
+                if not matches:
+                    continue
+                total = sum(count for _, count in matches) or 1
+                word, count = max(matches, key=lambda item: (item[1], item[0]))
+                if _meets_threshold(count, total):
+                    next_word = word
+                    break
+            if next_word is None:
+                break
+            extension.append(next_word)
+            tail.append(next_word)
+        return " ".join(extension) if len(extension) >= 2 else None
 
 
 class WritingAssistant:
@@ -307,49 +338,56 @@ class WritingAssistant:
 
     def suggest(
         self,
-        q: str = "",
+        prefix: str = "",
         context: str = "",
-        topic: str = "general",
-        formality: str = "formal",
-        scope: str = "include-next",
-        presentation: str = "popup",
+        topic: str | Topic = Topic.GENERAL,
+        formality: str | Formality = Formality.FORMAL,
+        scope: str | Scope = Scope.INCLUDE_NEXT,
+        presentation: str | Presentation = Presentation.POPUP,
         k: int = 5,
+        debug: bool = False,
     ) -> AssistantResponse:
-        key = validate_controls(topic, formality, scope, presentation)
-        if q:
-            word_res = self.trie.suggest(q, k)
+        key, valid_scope, valid_presentation = validate_controls(
+            topic, formality, scope, presentation
+        )
+        if prefix:
+            word_res = self.trie.suggest(prefix, k)
             items = [
-                AssistantSuggestion(word, score, None, "trie")
+                AssistantSuggestion(
+                    text=word,
+                    score=score if debug else None,
+                    source="trie" if debug else None,
+                )
                 for word, score in word_res.suggestions
             ]
             return AssistantResponse(
                 suggestions=items,
-                scope=scope,
-                presentation=presentation,
+                scope=valid_scope,
+                presentation=valid_presentation,
                 profile=key,
-                items_examined=word_res.items_examined,
-                total_words=word_res.total_words,
-                work_saved_pct=word_res.work_saved_pct,
+                items_examined=word_res.items_examined if debug else None,
+                total_words=word_res.total_words if debug else None,
+                work_saved_pct=word_res.work_saved_pct if debug else None,
             )
 
-        if scope == "current-only":
-            return AssistantResponse([], scope, presentation, key)
+        if valid_scope == Scope.CURRENT_ONLY:
+            return AssistantResponse([], valid_scope, valid_presentation, key)
 
-        profile = self.registry.get(topic, formality)
+        profile = self.registry.get(key.topic, key.formality)
         cont_res = NgramContinuation(profile).suggest(context, k)
         items = [
             AssistantSuggestion(
                 text=item.continuation or item.word,
-                score=item.score,
-                confidence=item.confidence,
-                source=item.source,
+                score=item.score if debug else None,
+                confidence=item.confidence if debug else None,
+                source=item.source if debug else None,
             )
             for item in cont_res.suggestions
         ]
         return AssistantResponse(
             suggestions=items,
-            scope=scope,
-            presentation=presentation,
+            scope=valid_scope,
+            presentation=valid_presentation,
             profile=key,
-            coverage=cont_res.coverage,
+            coverage=cont_res.coverage if debug else None,
         )

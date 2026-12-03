@@ -147,28 +147,46 @@ class ContinuationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             DomainProfile("general", "unknown", self.data)
 
+    def test_ngram_chain_promotes_up_to_five_words(self) -> None:
+        profile = self.make_profile(
+            [
+                "2\tlet w1\t100",
+                "3\tlet w1 w2\t100",
+                "4\tlet w1 w2 w3\t100",
+                "5\tlet w1 w2 w3 w4\t100",
+                "5\tw1 w2 w3 w4 w5\t100",
+            ],
+            [],
+        )
+        result = NgramContinuation(profile).suggest("let")
+        self.assertEqual(result.suggestions[0].continuation, "w1 w2 w3 w4 w5")
+
     def test_writing_assistant_controls(self) -> None:
         self.make_profile(["2\tthe cat\t100"], ["the cat sat\t100\t3"])
         trie = TrieIndex([("apple", 0.9), ("apply", 0.5)], k=5)
         assistant = WritingAssistant(trie, ProfileRegistry(self.data))
 
-        cur = assistant.suggest(q="ap", scope="current-only", presentation="ghost")
+        cur = assistant.suggest(prefix="ap", scope="current-only", presentation="ghost")
         self.assertEqual([s.text for s in cur.suggestions], ["apple", "apply"])
-        self.assertEqual(cur.suggestions[0].source, "trie")
-        self.assertIsNotNone(cur.work_saved_pct)
+        self.assertIsNone(cur.suggestions[0].source)
+        self.assertIsNone(cur.work_saved_pct)
 
-        empty_cur = assistant.suggest(q="", context="the", scope="current-only")
+        cur_dbg = assistant.suggest(prefix="ap", scope="current-only", debug=True)
+        self.assertEqual(cur_dbg.suggestions[0].source, "trie")
+        self.assertIsNotNone(cur_dbg.work_saved_pct)
+
+        empty_cur = assistant.suggest(prefix="", context="the", scope="current-only")
         self.assertEqual(empty_cur.suggestions, [])
 
-        nxt = assistant.suggest(q="", context="the", scope="include-next", presentation="popup")
+        nxt = assistant.suggest(prefix="", context="the", scope="include-next", presentation="popup", debug=True)
         self.assertEqual(nxt.suggestions[0].text, "cat sat")
         self.assertEqual(nxt.suggestions[0].source, "ngram:2")
         self.assertAlmostEqual(nxt.coverage, 1.0)
 
         with self.assertRaises(ValueError):
-            assistant.suggest(q="ap", scope="bad")
+            assistant.suggest(prefix="ap", scope="bad")
         with self.assertRaises(ValueError):
-            assistant.suggest(q="ap", presentation="bad")
+            assistant.suggest(prefix="ap", presentation="bad")
 
 
 if __name__ == "__main__":
