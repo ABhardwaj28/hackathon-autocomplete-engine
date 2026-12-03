@@ -21,20 +21,24 @@
     return Object.fromEntries(entries.slice(0, limit));
   }
 
-  function learnText(model, text) {
-    if (!model || !model.enabled) {
+  function learnTokens(model, tokens) {
+    if (!model || !model.enabled || !tokens.length) {
       return model;
     }
-    const tokens = tokenize(text);
     for (let i = 0; i < tokens.length; i += 1) {
       const word = tokens[i];
       if (word.length >= 2) {
-        model.words[word] = (model.words[word] || 0) + 1;
+        const cur = Object.hasOwn(model.words, word) ? model.words[word] : 0;
+        model.words[word] = cur + 1;
       }
       if (i > 0) {
         const prev = tokens[i - 1];
-        const bucket = (model.bigrams[prev] ||= {});
-        bucket[word] = (bucket[word] || 0) + 1;
+        if (!Object.hasOwn(model.bigrams, prev)) {
+          model.bigrams[prev] = {};
+        }
+        const bucket = model.bigrams[prev];
+        const prevCount = Object.hasOwn(bucket, word) ? bucket[word] : 0;
+        bucket[word] = prevCount + 1;
         if (Object.keys(bucket).length > MAX_BIGRAM_NEXT) {
           model.bigrams[prev] = pruneMap(bucket, MAX_BIGRAM_NEXT);
         }
@@ -48,6 +52,10 @@
       }
     }
     return model;
+  }
+
+  function learnText(model, text) {
+    return learnTokens(model, tokenize(text));
   }
 
   function suggestLocal(model, q, context, scope, limit = 5) {
@@ -67,7 +75,7 @@
     }
     const tokens = tokenize(context);
     const last = tokens[tokens.length - 1];
-    if (!last || !model.bigrams[last]) {
+    if (!last || !Object.hasOwn(model.bigrams, last)) {
       return [];
     }
     const entries = Object.entries(model.bigrams[last]);
@@ -102,6 +110,7 @@
   const api = {
     tokenize,
     createModel,
+    learnTokens,
     learnText,
     suggestLocal,
     mergeSuggestions,

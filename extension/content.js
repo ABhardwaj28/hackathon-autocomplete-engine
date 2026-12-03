@@ -1,30 +1,28 @@
 (() => {
   if (document.documentElement.dataset.autocompleteBound === "1") {
+    window.dispatchEvent(new CustomEvent("aa-enable"));
     return;
   }
   document.documentElement.dataset.autocompleteBound = "1";
 
-  const hasExtensionStorage = typeof chrome !== "undefined" && Boolean(chrome.storage?.local);
-  if (hasExtensionStorage) {
+  const hasExtension =
+    typeof chrome !== "undefined" && Boolean(chrome.storage?.local) && Boolean(chrome.runtime?.id);
+  if (hasExtension) {
     document.documentElement.dataset.autocompleteExt = "1";
   }
 
   const PERSONALIZER = globalThis.Personalizer || {
     createModel: (enabled = false) => ({ enabled, words: {}, bigrams: {} }),
-    learnText: (model) => model,
+    tokenize: () => [],
+    learnTokens: (model) => model,
     suggestLocal: () => [],
     mergeSuggestions: (_local, remote, limit = 5) => (remote || []).slice(0, limit),
   };
 
-  const DEFAULT_API_BASE =
-    window.location.origin.startsWith("http://127.0.0.1:8765") ||
-    window.location.origin.startsWith("http://localhost:8765")
-      ? window.location.origin
-      : "http://127.0.0.1:8765";
-
+  const DEFAULT_API_BASE = "http://127.0.0.1:8765";
   const DEBOUNCE_MS = 35;
   const EXCLUDED_TYPES = new Set([
-    "password", "email", "hidden", "number", "tel", "url", "date", "time",
+    "password", "hidden", "number", "tel", "url", "date", "time",
     "checkbox", "radio", "file", "submit", "button", "reset", "color", "range",
   ]);
   const SENSITIVE_AUTOCOMPLETE = new Set(["current-password", "new-password", "one-time-code"]);
@@ -53,7 +51,11 @@
   ghostHint.hidden = true;
   overlayRoot.appendChild(ghostHint);
 
-  let apiBase = DEFAULT_API_BASE;
+  const isLocalPad =
+    window.location.origin === "http://127.0.0.1:8765" ||
+    window.location.origin === "http://localhost:8765";
+
+  let apiBase = hasExtension ? (isLocalPad ? window.location.origin : DEFAULT_API_BASE) : window.location.origin;
   let apiKey = "";
   let settings = {
     topic: "general",
@@ -62,6 +64,7 @@
     presentation: "popup",
   };
   let debugMode = false;
+  let enabled = true;
   let personalModel = PERSONALIZER.createModel(false);
   let activeTarget = null;
   let suggestions = [];
@@ -70,25 +73,30 @@
   let activeSnapshot = "";
   let timerId = null;
   let learnTimerId = null;
+  let requestSeq = 0;
   let inFlight = null;
   let suppressNextSuggest = false;
+  const lastLearnedByEl = new WeakMap();
 
   function isEligibleTarget(el) {
-    if (!el || el.nodeType !== 1) {
+    if (!enabled || !el || el.nodeType !== 1) {
       return false;
     }
-    if (el.readOnly || el.disabled || el.dataset?.aaIgnore === "1") {
+    if (el.tagName === "INPUT" && (el.type || "").toLowerCase() === "password") {
+      el.dataset.aaBlocked = "1";
       return false;
     }
-    const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
-    if (SENSITIVE_AUTOCOMPLETE.has(ac) || ac.startsWith("cc-")) {
+    if (el.readOnly || el.disabled || el.dataset?.aaIgnore === "1" || el.dataset?.aaBlocked === "1") {
       return false;
     }
-    const tag = el.tagName;
-    if (tag === "TEXTAREA") {
+    const acTokens = (el.getAttribute("autocomplete") || "").toLowerCase().trim().split(/\s+/);
+    if (acTokens.some((tok) => SENSITIVE_AUTOCOMPLETE.has(tok) || tok.startsWith("cc-"))) {
+      return false;
+    }
+    if (el.tagName === "TEXTAREA") {
       return true;
     }
-    if (tag === "INPUT") {
+    if (el.tagName === "INPUT") {
       return !EXCLUDED_TYPES.has((el.type || "text").toLowerCase());
     }
     return Boolean(el.isContentEditable);
@@ -248,7 +256,7 @@
   }
 
   function render() {
-    if (!activeTarget || !suggestions.length) {
+    if (!enabled || !activeTarget || !suggestions.length) {
       hideOverlay();
       return;
     }
@@ -312,12 +320,12 @@
     popup.hidden = false;
   }
 
-  function scheduleLearn(text) {
-    if (!personalModel.enabled || !text) {
+  function persistLearnedTokens(tokens) {
+    if (!personalModel.enabled || !tokens.length) {
       return;
     }
-    PERSONALIZER.learnText(personalModel, text);
-    if (!hasExtensionStorage) {
+    PERSONALIZER.learnTokens(personalModel, tokens);
+    if (!hasExtension) {
       return;
     }
     clearTimeout(learnTimerId);
@@ -326,10 +334,36 @@
     }, 300);
   }
 
+  function learnCompletedWordIfNeeded(el, beforeText) {
+    if (!personalModel.enabled || !/\s$/.test(beforeText)) {
+      return;
+    }
+    const prevKey = lastLearnedByEl.get(el) || "";
+    if (beforeText === prevKey) {
+      return;
+    }
+    lastLearnedByEl.set(el, beforeText);
+    const tokens = PERSONALIZER.tokenize(beforeText);
+    if (tokens.length) {
+      persistLearnedTokens(tokens.slice(-2));
+    }
+  }
+
+  async function apiGetJson(pathAndQuery, signal) {
+    const url = `${apiBase}${pathAndQuery}`;
+    const headers = apiKey ? { "X-API-Key": apiKey } : {};
+    if (hasExtension && typeof chrome.runtime?.sendMessage === "function") {
+      const resp = await chrome.runtime.sendMessage({ type: "aa-fetch", url, headers });
+      return resp?.ok ? resp.body : null;
+    }
+    const res = await fetch(url, { signal, headers });
+    return res.ok ? res.json() : null;
+  }
+
   function acceptSuggestion() {
     const item = suggestions[activeIndex];
     const target = activeTarget;
-    if (!item || !target) {
+    if (!item || !target || !isEligibleTarget(target)) {
       clearSuggestions();
       return;
     }
@@ -358,7 +392,12 @@
       sel.addRange(range);
     }
 
-    scheduleLearn(`${state.before.slice(-80)} ${item.text}`);
+    const beforeTokens = PERSONALIZER.tokenize(state.before.slice(0, state.before.length - activePrefix.length));
+    const acceptedTokens = PERSONALIZER.tokenize(item.text);
+    const pair = [...beforeTokens.slice(-1), ...acceptedTokens];
+    persistLearnedTokens(pair);
+    lastLearnedByEl.set(target, `${state.before}${item.text}`);
+
     clearSuggestions();
     suppressNextSuggest = true;
     target.dispatchEvent(new Event("input", { bubbles: true }));
@@ -366,18 +405,19 @@
 
   async function requestSuggestions() {
     const target = activeTarget;
-    if (!target) {
+    if (!target || !isEligibleTarget(target)) {
       clearSuggestions();
       return;
     }
+    const state = readTargetState(target);
+    if (state) {
+      learnCompletedWordIfNeeded(target, state.before);
+    }
+
     const query = extractQuery(target);
     if (!query) {
       clearSuggestions();
       return;
-    }
-
-    if (/\s$/.test(query.state.before)) {
-      scheduleLearn(query.state.before.slice(-120));
     }
 
     const localItems = PERSONALIZER.suggestLocal(
@@ -387,6 +427,7 @@
       settings.scope,
     );
 
+    const seq = ++requestSeq;
     if (inFlight) {
       inFlight.abort();
     }
@@ -402,21 +443,13 @@
       debug: String(debugMode),
     });
 
-    const headers = {};
-    if (apiKey) {
-      headers["X-API-Key"] = apiKey;
-    }
-
     let remoteItems = [];
     try {
-      const res = await fetch(`${apiBase}/suggest?${params}`, {
-        signal: inFlight.signal,
-        headers,
-      });
-      if (res.ok) {
-        const data = await res.json();
-        remoteItems = data.suggestions || [];
+      const data = await apiGetJson(`/suggest?${params}`, inFlight.signal);
+      if (seq !== requestSeq) {
+        return;
       }
+      remoteItems = data?.suggestions || [];
     } catch (err) {
       if (err.name === "AbortError") {
         return;
@@ -454,6 +487,10 @@
     }
     el.dataset.aaListening = "1";
     el.addEventListener("input", () => {
+      if (!isEligibleTarget(el)) {
+        clearSuggestions();
+        return;
+      }
       activeTarget = el;
       scheduleSuggest();
     });
@@ -488,10 +525,10 @@
 
   async function loadSettings() {
     try {
-      if (hasExtensionStorage) {
+      if (hasExtension) {
         const stored = await chrome.storage.local.get({
           debug: false,
-          apiBase: DEFAULT_API_BASE,
+          apiBase: isLocalPad ? window.location.origin : DEFAULT_API_BASE,
           apiKey: "",
           personalModel: PERSONALIZER.createModel(false),
         });
@@ -502,10 +539,9 @@
       } else {
         debugMode = Boolean(document.getElementById("debug-toggle")?.checked);
       }
-      const headers = apiKey ? { "X-API-Key": apiKey } : {};
-      const res = await fetch(`${apiBase}/settings`, { headers });
-      if (res.ok) {
-        settings = await res.json();
+      const data = await apiGetJson("/settings");
+      if (data) {
+        settings = data;
       }
       window.dispatchEvent(new Event("aa-settings-updated"));
     } catch {
@@ -513,7 +549,14 @@
     }
   }
 
-  if (hasExtensionStorage) {
+  if (hasExtension) {
+    chrome.runtime?.onMessage?.addListener((message) => {
+      if (message?.type === "aa-disable") {
+        enabled = false;
+        clearSuggestions();
+      }
+    });
+
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") {
         return;
@@ -534,13 +577,24 @@
         personalModel = changes.personalModel.newValue;
       }
       window.dispatchEvent(new Event("aa-settings-updated"));
-      if (changes.settings || changes.apiBase) {
+      if (changes.apiBase || changes.apiKey) {
+        loadSettings().then(() => {
+          if (activeTarget && document.activeElement === activeTarget) {
+            scheduleSuggest();
+          }
+        });
+      } else if (changes.settings) {
         scheduleSuggest();
       } else {
         render();
       }
     });
   }
+
+  window.addEventListener("aa-enable", () => {
+    enabled = true;
+    attachTarget(document.activeElement);
+  });
 
   window.addEventListener("aa-settings-updated", (event) => {
     const detail = event.detail;

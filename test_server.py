@@ -194,6 +194,38 @@ class ServerTests(unittest.TestCase):
             429,
         )
 
+        open_public = TestClient(
+            create_app(
+                assistant=assistant,
+                settings_path=self.settings_path,
+                data_dir=self.data_dir,
+                allow_remote=True,
+                rate_limit_per_min=1,
+            )
+        )
+        self.assertEqual(
+            open_public.post("/settings", json={"topic": "food"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            open_public.get(
+                "/suggest", params={"q": "run"}, headers={"X-Forwarded-For": "1.2.3.4"}
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            open_public.get(
+                "/suggest", params={"q": "run"}, headers={"X-Forwarded-For": "5.6.7.8"}
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            open_public.get(
+                "/suggest", params={"q": "run"}, headers={"X-Forwarded-For": "1.2.3.4"}
+            ).status_code,
+            429,
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

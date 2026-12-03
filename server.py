@@ -5,6 +5,8 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import tempfile
+import threading
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -77,14 +79,19 @@ class SuggestResponse(BaseModel):
 
 
 class SettingsStore:
-    """Atomic local JSON persistence with mtime-checked cache."""
+    """Thread-safe atomic local JSON persistence with mtime-checked cache."""
 
     def __init__(self, path: Path = DEFAULT_SETTINGS_FILE) -> None:
         self.path = path
+        self._lock = threading.Lock()
         self._cached: SettingsModel | None = None
         self._mtime_ns: int | None = None
 
     def load(self) -> SettingsModel:
+        with self._lock:
+            return self._load_unlocked()
+
+    def _load_unlocked(self) -> SettingsModel:
         if not self.path.exists():
             self._cached = SettingsModel()
             self._mtime_ns = None
@@ -97,40 +104,48 @@ class SettingsStore:
         return self._cached
 
     def save(self, patch: SettingsPatch) -> SettingsModel:
-        current = self.load().model_dump()
-        current.update(patch.model_dump(exclude_none=True))
-        updated = SettingsModel.model_validate(current)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(updated.model_dump_json(indent=2) + "\n", encoding="utf-8")
-        tmp.replace(self.path)
-        self._cached = updated
-        self._mtime_ns = self.path.stat().st_mtime_ns
-        return updated
+        with self._lock:
+            current = self._load_unlocked().model_dump()
+            current.update(patch.model_dump(exclude_none=True))
+            updated = SettingsModel.model_validate(current)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(updated.model_dump_json(indent=2) + "\n")
+                Path(tmp_name).replace(self.path)
+            except BaseException:
+                Path(tmp_name).unlink(missing_ok=True)
+                raise
+            self._cached = updated
+            self._mtime_ns = self.path.stat().st_mtime_ns
+            return updated
 
 
 class RateLimiter:
-    """Simple per-IP sliding-window rate limiter (requests per 60s)."""
+    """Thread-safe per-IP sliding-window rate limiter (requests per 60s)."""
 
     def __init__(self, max_per_minute: int) -> None:
         self.max_per_minute = max_per_minute
+        self._lock = threading.Lock()
         self._hits: dict[str, deque[float]] = defaultdict(deque)
 
     def check(self, key: str) -> None:
         if self.max_per_minute <= 0:
             return
-        now = time.monotonic()
-        cutoff = now - 60.0
-        if len(self._hits) > 4096:
-            stale = [ip for ip, q in self._hits.items() if not q or q[-1] < cutoff]
-            for ip in stale:
-                del self._hits[ip]
-        bucket = self._hits[key]
-        while bucket and bucket[0] < cutoff:
-            bucket.popleft()
-        if len(bucket) >= self.max_per_minute:
-            raise HTTPException(status_code=429, detail="Rate limit exceeded")
-        bucket.append(now)
+        with self._lock:
+            now = time.monotonic()
+            cutoff = now - 60.0
+            if len(self._hits) > 4096:
+                stale = [ip for ip, q in self._hits.items() if not q or q[-1] < cutoff]
+                for ip in stale:
+                    del self._hits[ip]
+            bucket = self._hits[key]
+            while bucket and bucket[0] < cutoff:
+                bucket.popleft()
+            if len(bucket) >= self.max_per_minute:
+                raise HTTPException(status_code=429, detail="Rate limit exceeded")
+            bucket.append(now)
 
 
 def _env_flag(name: str) -> bool:
@@ -145,6 +160,7 @@ def create_app(
     api_key: str | None = None,
     allow_remote: bool | None = None,
     rate_limit_per_min: int | None = None,
+    bind_host: str | None = None,
 ) -> FastAPI:
     """Build the FastAPI app (localhost-restricted by default, configurable for cloud deploy)."""
     if assistant is None:
@@ -159,6 +175,7 @@ def create_app(
         if rate_limit_per_min is None
         else rate_limit_per_min
     )
+    reported_host = bind_host or os.getenv("AA_HOST") or ("0.0.0.0" if remote else DEFAULT_HOST)
     limiter = RateLimiter(limit)
 
     store = SettingsStore(settings_path)
@@ -205,7 +222,8 @@ def create_app(
     ) -> None:
         if required_key and (not x_api_key or not hmac.compare_digest(x_api_key, required_key)):
             raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
-        client_ip = request.client.host if request.client else "unknown"
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if remote else ""
+        client_ip = forwarded or (request.client.host if request.client else "unknown")
         limiter.check(client_ip)
 
     @app.get("/")
@@ -236,8 +254,9 @@ def create_app(
     def health() -> dict[str, object]:
         return {
             "status": "ok",
-            "host": "0.0.0.0" if remote else DEFAULT_HOST,
+            "host": reported_host,
             "mode": "public" if remote else "local",
+            "auth_required": bool(required_key),
             "words": assistant.trie.total_words,
         }
 
@@ -247,6 +266,11 @@ def create_app(
 
     @app.post("/settings", response_model=SettingsModel, dependencies=[Depends(require_access)])
     def post_settings(payload: SettingsPatch) -> SettingsModel:
+        if remote and not required_key:
+            raise HTTPException(
+                status_code=403,
+                detail="Global settings mutation disabled in unauthenticated public mode",
+            )
         return store.save(payload)
 
     @app.get("/suggest", response_model=SuggestResponse, dependencies=[Depends(require_access)])
@@ -311,7 +335,7 @@ def run_server(
     import uvicorn
 
     uvicorn.run(
-        create_app(allow_remote=remote),
+        create_app(allow_remote=remote, bind_host=resolved_host),
         host=resolved_host,
         port=resolved_port,
         log_level="warning",

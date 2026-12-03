@@ -251,38 +251,10 @@ class DomainProfile:
         context_count = self._phrase_index.prefix_totals.get(typed_prefix, entry.count)
         return entry, context_count
 
-    def phrase_continuations(self, tokens: list[str], k: int) -> tuple[list[ContinuationResult], float]:
-        if not tokens:
-            return [], 0.0
-        max_span = min(4, len(tokens))
-        seen: dict[str, ContinuationResult] = {}
-        highest_span = 0
-        for span in range(max_span, 0, -1):
-            typed_prefix = " ".join(tokens[-span:])
-            entries = self._phrase_index.top_by_prefix.get(typed_prefix, [])
-            if not entries:
-                continue
-            highest_span = max(highest_span, span)
-            total = self._phrase_index.prefix_totals.get(typed_prefix, 1) or 1
-            discount = 0.5 ** (max_span - span)
-            for entry in entries:
-                remaining = entry.phrase.split(" ")[span:]
-                if not (1 <= len(remaining) <= 5):
-                    continue
-                text = " ".join(remaining)
-                confidence = entry.count / total
-                score = confidence * discount
-                prev = seen.get(text)
-                if prev is None or score > prev.score:
-                    seen[text] = ContinuationResult(
-                        word=remaining[0],
-                        score=score,
-                        confidence=confidence,
-                        source="phrase",
-                        continuation=text if len(remaining) >= 2 else None,
-                    )
-        ranked = sorted(seen.values(), key=lambda r: (-r.score, r.continuation or r.word))[:k]
-        return ranked, highest_span / max_span
+    def phrase_bucket(self, typed_prefix: str) -> tuple[list[_PhraseEntry], int]:
+        entries = self._phrase_index.top_by_prefix.get(typed_prefix, [])
+        total = self._phrase_index.prefix_totals.get(typed_prefix, 1) or 1
+        return entries, total
 
 
 class ProfileRegistry:
@@ -308,7 +280,7 @@ class NgramContinuation:
     def suggest(self, context: str, k: int = 5) -> ContinuationResponse:
         tokens = tokenize(context)[-CONTEXT_TOKENS:]
         if self.profile.topic == Topic.PHRASE:
-            phrase_hits, phrase_cov = self.profile.phrase_continuations(tokens, k)
+            phrase_hits, phrase_cov = self._suggest_phrases(tokens, k)
             if len(phrase_hits) >= k:
                 return ContinuationResponse(phrase_hits, phrase_cov, len(tokens), self.profile.key)
             ngram_res = self._suggest_ngrams(tokens, k)
@@ -328,6 +300,38 @@ class NgramContinuation:
                 self.profile.key,
             )
         return self._suggest_ngrams(tokens, k)
+
+    def _suggest_phrases(self, tokens: list[str], k: int) -> tuple[list[ContinuationResult], float]:
+        if not tokens:
+            return [], 0.0
+        max_span = min(4, len(tokens))
+        seen: dict[str, ContinuationResult] = {}
+        highest_span = 0
+        for span in range(max_span, 0, -1):
+            typed_prefix = " ".join(tokens[-span:])
+            entries, total = self.profile.phrase_bucket(typed_prefix)
+            if not entries:
+                continue
+            highest_span = max(highest_span, span)
+            discount = 0.5 ** (max_span - span)
+            for entry in entries:
+                remaining = entry.phrase.split(" ")[span:]
+                if not (1 <= len(remaining) <= 5):
+                    continue
+                text = " ".join(remaining)
+                confidence = entry.count / total
+                score = confidence * discount
+                prev = seen.get(text)
+                if prev is None or score > prev.score:
+                    seen[text] = ContinuationResult(
+                        word=remaining[0],
+                        score=score,
+                        confidence=confidence,
+                        source="phrase",
+                        continuation=text if len(remaining) >= 2 else None,
+                    )
+        ranked = sorted(seen.values(), key=lambda r: (-r.score, r.continuation or r.word))[:k]
+        return ranked, highest_span / max_span
 
     def _suggest_ngrams(self, tokens: list[str], k: int) -> ContinuationResponse:
         attempted = min(MAX_NGRAM_ORDER, len(tokens) + 1)

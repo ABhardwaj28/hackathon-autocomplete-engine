@@ -19,13 +19,25 @@ let currentApiKey = "";
 let activeTab = null;
 let activeOriginPattern = null;
 
+function isLocalOrigin(origin) {
+  return (
+    origin.startsWith("http://127.0.0.1:") ||
+    origin.startsWith("http://localhost:") ||
+    origin === "http://127.0.0.1" ||
+    origin === "http://localhost"
+  );
+}
+
 function normalizeBaseUrl(raw) {
   const cleaned = String(raw || DEFAULT_API).trim().replace(/\/+$/, "");
   const parsed = new URL(cleaned);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Invalid protocol");
+  if (parsed.protocol === "https:") {
+    return parsed.origin;
   }
-  return parsed.origin;
+  if (parsed.protocol === "http:" && isLocalOrigin(parsed.origin)) {
+    return parsed.origin;
+  }
+  throw new Error("Remote API URL must use https://");
 }
 
 function apiHeaders(extra = {}) {
@@ -176,8 +188,14 @@ toggleSiteBtn.addEventListener("click", async () => {
   if (currentlyActive) {
     delete enabledSites[activeOriginPattern];
     await chrome.storage.local.set({ enabledSites });
+    await chrome.permissions.remove({ origins: [activeOriginPattern] });
+    try {
+      await chrome.tabs.sendMessage(activeTab.id, { type: "aa-disable" });
+    } catch {
+      // Content script may not be active.
+    }
     await refreshSiteButton();
-    flashSaved("Disabled (reload tab)");
+    flashSaved("Disabled");
     return;
   }
 
@@ -188,15 +206,7 @@ toggleSiteBtn.addEventListener("click", async () => {
   }
   enabledSites[activeOriginPattern] = true;
   await chrome.storage.local.set({ enabledSites });
-  try {
-    await chrome.scripting.insertCSS({ target: { tabId: activeTab.id }, files: ["content.css"] });
-    await chrome.scripting.executeScript({
-      target: { tabId: activeTab.id },
-      files: ["personalizer.js", "content.js"],
-    });
-  } catch {
-    // Tab may disallow injection.
-  }
+  await chrome.runtime.sendMessage({ type: "aa-inject-tab", tabId: activeTab.id });
   await refreshSiteButton();
   flashSaved("Enabled");
 });
@@ -222,8 +232,8 @@ saveEndpointBtn.addEventListener("click", async () => {
     });
     await refreshConnection();
     flashSaved("Endpoint applied");
-  } catch {
-    flashSaved("Invalid URL");
+  } catch (err) {
+    flashSaved(err?.message === "Remote API URL must use https://" ? "Use https:// for remote" : "Invalid URL");
   }
 });
 

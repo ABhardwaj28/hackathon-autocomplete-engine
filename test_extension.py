@@ -14,16 +14,17 @@ const fs = require("fs");
 const assert = require("assert");
 const Personalizer = require("./extension/personalizer.js");
 
-// 1. Personalizer consent, learning, merging, and reset
+// 1. Personalizer consent, prototype safety, learning, merging, and reset
 const disabled = Personalizer.createModel(false);
 Personalizer.learnText(disabled, "hackathon project");
 assert.deepStrictEqual(disabled.words, {});
 assert.deepStrictEqual(Personalizer.suggestLocal(disabled, "hac", "", "include-next"), []);
 
 const model = Personalizer.createModel(true);
-Personalizer.learnText(model, "hackathon project hackathon project hackathon demo");
-assert.strictEqual(model.words.hackathon, 3);
-assert.strictEqual(Personalizer.suggestLocal(model, "hac", "", "include-next")[0].text, "hackathon");
+Personalizer.learnText(model, "constructor toString hackathon project hackathon project");
+assert.strictEqual(model.words.constructor, 1);
+assert.strictEqual(model.words.hackathon, 2);
+assert.strictEqual(Personalizer.suggestLocal(model, "con", "", "include-next")[0].text, "constructor");
 assert.strictEqual(Personalizer.suggestLocal(model, "", "hackathon", "include-next")[0].text, "project");
 const merged = Personalizer.mergeSuggestions(
   [{ text: "hackathon", confidence: null, source: "personal" }],
@@ -35,7 +36,7 @@ const merged = Personalizer.mergeSuggestions(
 );
 assert.deepStrictEqual(merged.map((m) => m.text), ["hackathon", "hack"]);
 
-// 2. Content script DOM, popup/ghost modes, password exclusion, and universal input
+// 2. Content script DOM, popup/ghost modes, security exclusions, and universal fields
 function makeEl(tag, extra = {}) {
   return {
     tagName: tag.toUpperCase(),
@@ -76,7 +77,15 @@ editor.setRangeText = (rep, start, end) => {
 };
 
 const passwordInput = makeEl("input", { type: "password", value: "sec", selectionStart: 3, selectionEnd: 3 });
-const textInput = makeEl("input", { type: "text", value: "ap", selectionStart: 2, selectionEnd: 2 });
+const ccInput = makeEl("input", {
+  type: "text",
+  attrs: { autocomplete: "section-1 cc-number" },
+  value: "4111",
+  selectionStart: 4,
+  selectionEnd: 4,
+});
+const emailInput = makeEl("input", { type: "email", value: "ap", selectionStart: 2, selectionEnd: 2 });
+const richDiv = makeEl("div", { isContentEditable: true });
 const body = makeEl("body");
 body.appendChild(editor);
 
@@ -105,27 +114,18 @@ global.document = {
 global.getComputedStyle = () => ({ position: "relative", lineHeight: "24px" });
 global.Event = class { constructor(type, opts) { this.type = type; this.opts = opts; } };
 global.AbortController = class { constructor() { this.signal = {}; } abort() {} };
-global.chrome = {
-  storage: {
-    local: {
-      get: async (d) => ({ ...d, debug: false }),
-      set: async () => {},
-    },
-    onChanged: { addListener: (fn) => storageListeners.push(fn) },
-  },
-};
 
 const seenDebugFlags = [];
-global.fetch = async (url) => {
+async function mockFetch(url) {
   if (url.endsWith("/settings")) {
     return {
       ok: true,
-      json: async () => ({
+      body: {
         topic: "general",
         formality: "formal",
         scope: "include-next",
         presentation: "popup",
-      }),
+      },
     };
   }
   const u = new URL(url);
@@ -134,20 +134,35 @@ global.fetch = async (url) => {
   if (q === "ap") {
     return {
       ok: true,
-      json: async () => ({
+      body: {
         suggestions: [
           { text: "apple", confidence: null, source: "trie" },
           { text: "apply", confidence: null, source: "trie" },
         ],
-      }),
+      },
     };
   }
   return {
     ok: true,
-    json: async () => ({
+    body: {
       suggestions: [{ text: "of the", confidence: 0.34, source: "ngram:2" }],
-    }),
+    },
   };
+}
+
+global.chrome = {
+  runtime: {
+    id: "test-ext-id",
+    sendMessage: async (msg) => (msg.type === "aa-fetch" ? mockFetch(msg.url) : { ok: true }),
+    onMessage: { addListener() {} },
+  },
+  storage: {
+    local: {
+      get: async (d) => ({ ...d, debug: false }),
+      set: async () => {},
+    },
+    onChanged: { addListener: (fn) => storageListeners.push(fn) },
+  },
 };
 
 eval(fs.readFileSync("extension/content.js", "utf8"));
@@ -197,11 +212,21 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
   assert.strictEqual(anchor.textContent, "of the");
   assert.ok(hint.textContent.includes("ngram:2 · 34%"));
 
-  // Universal text input attaches on focusin, password input is ignored
+  // Security exclusions: password (including show-password toggle), cc-number, vs email/contenteditable
+  for (const fn of docListeners.focusin || []) fn({ target: passwordInput });
+  assert.strictEqual(passwordInput.dataset.aaBlocked, "1");
+  passwordInput.type = "text";
   for (const fn of docListeners.focusin || []) fn({ target: passwordInput });
   assert.notStrictEqual(passwordInput.dataset.aaListening, "1");
-  for (const fn of docListeners.focusin || []) fn({ target: textInput });
-  assert.strictEqual(textInput.dataset.aaListening, "1");
+
+  for (const fn of docListeners.focusin || []) fn({ target: ccInput });
+  assert.notStrictEqual(ccInput.dataset.aaListening, "1");
+
+  for (const fn of docListeners.focusin || []) fn({ target: emailInput });
+  assert.strictEqual(emailInput.dataset.aaListening, "1");
+
+  for (const fn of docListeners.focusin || []) fn({ target: richDiv });
+  assert.strictEqual(richDiv.dataset.aaListening, "1");
 })();
 """
 

@@ -11,10 +11,12 @@ function originPatternFor(urlString) {
 }
 
 function isLocalPad(urlString) {
-  return (
-    urlString.startsWith("http://127.0.0.1:8765/") ||
-    urlString.startsWith("http://localhost:8765/")
-  );
+  try {
+    const { origin } = new URL(urlString);
+    return origin === "http://127.0.0.1:8765" || origin === "http://localhost:8765";
+  } catch {
+    return false;
+  }
 }
 
 async function injectAssistant(tabId) {
@@ -24,6 +26,25 @@ async function injectAssistant(tabId) {
     files: ["personalizer.js", "content.js"],
   });
 }
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "aa-fetch") {
+    fetch(message.url, { headers: message.headers || {} })
+      .then(async (res) => {
+        const body = res.ok ? await res.json() : null;
+        sendResponse({ ok: res.ok, status: res.status, body });
+      })
+      .catch(() => sendResponse({ ok: false, status: 0, body: null }));
+    return true;
+  }
+  if (message?.type === "aa-inject-tab" && message.tabId) {
+    injectAssistant(message.tabId)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  return false;
+});
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (changeInfo.status !== "complete" || !tab.url || isLocalPad(tab.url)) {
@@ -44,6 +65,6 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   try {
     await injectAssistant(tabId);
   } catch {
-    // Ignore restricted pages (e.g. Chrome Web Store).
+    // Ignore restricted pages.
   }
 });

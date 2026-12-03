@@ -7,22 +7,34 @@
   const debugToggle = document.getElementById("debug-toggle");
   const CONTROL_IDS = ["topic", "formality", "scope", "presentation"];
 
+  let localSettings = {
+    topic: "general",
+    formality: "formal",
+    scope: "include-next",
+    presentation: "popup",
+  };
+
   function updateWordCount() {
     const tokens = editor.value.trim().split(/\s+/).filter(Boolean);
     wordCount.textContent = `${tokens.length} ${tokens.length === 1 ? "word" : "words"}`;
   }
 
   function applySettingsToControls(settings) {
+    localSettings = { ...localSettings, ...settings };
     for (const id of CONTROL_IDS) {
       const el = document.getElementById(`ctrl-${id}`);
-      if (el && settings[id]) {
-        el.value = settings[id];
+      if (el && localSettings[id]) {
+        el.value = localSettings[id];
       }
     }
-    profilePill.textContent = `${settings.topic} · ${settings.formality} · ${settings.scope} · ${settings.presentation}`;
+    profilePill.textContent = `${localSettings.topic} · ${localSettings.formality} · ${localSettings.scope} · ${localSettings.presentation}`;
   }
 
-  async function refreshStatus() {
+  async function refreshStatus(event) {
+    if (event?.detail?.settings) {
+      applySettingsToControls(event.detail.settings);
+      return;
+    }
     try {
       const [healthRes, settingsRes] = await Promise.all([
         fetch("/health"),
@@ -32,8 +44,7 @@
         healthDot.classList.add("ok");
       }
       if (settingsRes.ok) {
-        const settings = await settingsRes.json();
-        applySettingsToControls(settings);
+        applySettingsToControls(await settingsRes.json());
       }
     } catch {
       healthDot.classList.remove("ok");
@@ -49,6 +60,7 @@
     for (const id of CONTROL_IDS) {
       payload[id] = document.getElementById(`ctrl-${id}`).value;
     }
+    let nextSettings = payload;
     try {
       const res = await fetch("/settings", {
         method: "POST",
@@ -56,15 +68,15 @@
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        const saved = await res.json();
-        applySettingsToControls(saved);
-        window.dispatchEvent(new CustomEvent("aa-settings-updated", {
-          detail: { settings: saved, debug: debugToggle.checked },
-        }));
+        nextSettings = await res.json();
       }
     } catch {
-      // Keep UI responsive when offline.
+      // Keep local control selection in public read-only or offline mode.
     }
+    applySettingsToControls(nextSettings);
+    window.dispatchEvent(new CustomEvent("aa-settings-updated", {
+      detail: { settings: nextSettings, debug: debugToggle.checked },
+    }));
   }
 
   function mountBuiltInAssistantIfNeeded() {
