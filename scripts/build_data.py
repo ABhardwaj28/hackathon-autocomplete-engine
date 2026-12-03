@@ -22,7 +22,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from data_utils import MAX_TOTAL_BYTES, STOPWORDS, rank_by_score, sha256_file
+from data_utils import MAX_TOTAL_BYTES, STOPWORDS, rank_by_score, sha256_file, tokenize, write_gz_tsv
 
 BASE_WORDS_URL = "https://raw.githubusercontent.com/dwyl/english-words/master/words_alpha.txt"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
@@ -78,7 +78,6 @@ TOP_LIMITS = {1: 50_000, 2: 120_000, 3: 120_000, 4: 60_000, 5: 30_000}
 SUBTITLE_ROW_LIMIT = 150_000
 SCORE_FLOOR = 1e-12
 
-TOKEN_RE = re.compile(r"[a-z]+(?:'[a-z]+)?")
 TITLE_RE = re.compile(r"^title:\s*(.+)$", re.MULTILINE)
 
 
@@ -113,19 +112,6 @@ def write_json(path: Path, value: object) -> None:
         json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-
-
-def write_gz_tsv(path: Path, lines: list[str]) -> None:
-    """Write gzip with mtime=0 so rebuilds are byte-identical."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as raw:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
-            for line in lines:
-                gz.write((line + "\n").encode("utf-8"))
-
-
-def tokenize(text: str) -> list[str]:
-    return TOKEN_RE.findall(text.lower())
 
 
 def count_ngrams(texts: list[str], max_n: int = 5) -> tuple[dict[int, Counter], int]:

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
+import re
 from pathlib import Path
 from typing import Iterable, TypeVar
 
 MAX_TOTAL_BYTES = 50 * 1024 * 1024
+TOKEN_RE = re.compile(r"[a-z]+(?:'[a-z]+)?")
 
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "had",
@@ -17,6 +20,20 @@ STOPWORDS = {
 }
 
 T = TypeVar("T")
+
+
+def tokenize(text: str) -> list[str]:
+    """Split text into lowercase word tokens consistently across build and runtime."""
+    return TOKEN_RE.findall(text.lower())
+
+
+def write_gz_tsv(path: Path, lines: Iterable[str]) -> None:
+    """Write deterministic gzip TSV (mtime=0) so rebuilds are byte-identical."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+            for line in lines:
+                gz.write((line + "\n").encode("utf-8"))
 
 
 def sha256_file(path: Path) -> str:

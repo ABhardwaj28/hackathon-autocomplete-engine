@@ -2,20 +2,12 @@
 
 from __future__ import annotations
 
-import gzip
 import tempfile
 import unittest
 from pathlib import Path
 
 from continuation import NgramContinuation, ProfileRegistry
-
-
-def write_gz(path: Path, lines: list[str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as raw:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
-            for line in lines:
-                gz.write((line + "\n").encode("utf-8"))
+from scripts.data_utils import write_gz_tsv
 
 
 class ContinuationTests(unittest.TestCase):
@@ -27,12 +19,16 @@ class ContinuationTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def make_profile(self, ngrams: list[str], phrases: list[str],
-                     topic: str = "general", formality: str = "formal"):
-        for name in ("formal", "informal"):
-            write_gz(self.data / f"ngrams_{name}.tsv.gz", ngrams)
-        write_gz(self.data / "phrases.tsv.gz", phrases)
-        write_gz(self.data / "technology_terms.tsv.gz", ["api\t1.0\tmdn"])
-        write_gz(self.data / "food_terms.tsv.gz", ["pizza\t1.0\twikipedia"])
+                     topic: str = "general", formality: str = "formal",
+                     informal_ngrams: list[str] | None = None):
+        write_gz_tsv(self.data / "ngrams_formal.tsv.gz", ngrams)
+        write_gz_tsv(
+            self.data / "ngrams_informal.tsv.gz",
+            informal_ngrams if informal_ngrams is not None else ngrams,
+        )
+        write_gz_tsv(self.data / "phrases.tsv.gz", phrases)
+        write_gz_tsv(self.data / "technology_terms.tsv.gz", ["api\t1.0\tmdn"])
+        write_gz_tsv(self.data / "food_terms.tsv.gz", ["pizza\t1.0\twikipedia"])
         return ProfileRegistry(self.data).get(topic, formality)
 
     def test_one_word_default(self) -> None:
@@ -50,6 +46,14 @@ class ContinuationTests(unittest.TestCase):
         result = NgramContinuation(profile).suggest("the")
         self.assertEqual(result.suggestions[0].continuation, "the cat sat")
 
+    def test_long_context_promotes_suffix_phrase(self) -> None:
+        profile = self.make_profile(
+            ["5\ti want new running shoes\t80"], ["running shoes for men\t80\t4"]
+        )
+        result = NgramContinuation(profile).suggest("i want new running")
+        self.assertEqual(result.suggestions[0].word, "shoes")
+        self.assertEqual(result.suggestions[0].continuation, "running shoes for men")
+
     def test_low_count_does_not_promote(self) -> None:
         profile = self.make_profile(
             ["1\tcat\t10", "2\tthe cat\t10"], ["the cat sat\t100\t3"]
@@ -65,6 +69,14 @@ class ContinuationTests(unittest.TestCase):
         self.assertLess(result.suggestions[0].confidence, 0.30)
         self.assertIsNone(result.suggestions[0].continuation)
 
+    def test_low_phrase_ratio_does_not_promote(self) -> None:
+        profile = self.make_profile(
+            ["2\tthe cat\t300", "2\tthe dog\t100"], ["the cat sat\t60\t3"]
+        )
+        result = NgramContinuation(profile).suggest("the", k=1)
+        self.assertGreaterEqual(result.suggestions[0].confidence, 0.30)
+        self.assertIsNone(result.suggestions[0].continuation)
+
     def test_context_window_is_capped(self) -> None:
         profile = self.make_profile(["1\tcat\t100"], [])
         context = " ".join(f"w{i}" for i in range(15))
@@ -77,6 +89,21 @@ class ContinuationTests(unittest.TestCase):
         )
         result = NgramContinuation(profile).suggest("the", k=2)
         self.assertEqual(result.suggestions[0].word, "api")
+
+    def test_coverage_confidence_and_formality(self) -> None:
+        self.make_profile(
+            ["2\tdear friend\t60", "2\tdear colleague\t40"],
+            [],
+            informal_ngrams=["2\tdear buddy\t80", "2\tdear pal\t20"],
+        )
+        registry = ProfileRegistry(self.data)
+        formal = NgramContinuation(registry.get("general", "formal")).suggest("dear")
+        informal = NgramContinuation(registry.get("general", "informal")).suggest("dear")
+        self.assertEqual(formal.profile, "general:formal")
+        self.assertAlmostEqual(formal.coverage, 0.5)
+        self.assertAlmostEqual(formal.suggestions[0].confidence, 0.6)
+        self.assertEqual(formal.suggestions[0].source, "ngram:2")
+        self.assertEqual(informal.suggestions[0].word, "buddy")
 
     def test_profile_validation_and_topic_terms(self) -> None:
         self.make_profile(["1\tcat\t100"], [])
