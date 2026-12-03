@@ -180,6 +180,7 @@
       return;
     }
 
+    anchor.textContent = "\u200b";
     mirror.appendChild(anchor);
     mirror.scrollTop = editor.scrollTop;
     mirror.scrollLeft = editor.scrollLeft;
