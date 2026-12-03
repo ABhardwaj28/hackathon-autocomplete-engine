@@ -28,7 +28,7 @@ the Chrome extension when loaded.
 16 GB RAM free with no credit card required (`Dockerfile` defaults to port `7860`):
 
 1. Create a free Docker Space at `https://huggingface.co/new-space` (choose **Docker → Blank**).
-2. Add this repo (or mirror from GitHub) — `Dockerfile` listens on `0.0.0.0:7860` (and honors `$PORT` on Render/Cloud Run).
+2. Run `./scripts/deploy_hf.sh <your-hf-username>/<your-space-name>` to push this repo with the Space config (`Dockerfile` listens on `0.0.0.0:7860` and honors `$PORT` on Render/Cloud Run).
 
 The repository also includes [Dockerfile](Dockerfile) and [render.yaml](render.yaml).
 Environment variables:
