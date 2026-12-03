@@ -1,79 +1,81 @@
-# Autocomplete Writing Assistant (V1)
+# Autocomplete Writing Assistant (V2)
 
-An offline desktop writing assistant backed by a deterministic trie word index,
-statistical n-gram continuations, a local FastAPI service bound to `127.0.0.1`,
-and a Chrome Manifest V3 extension for the bundled demo editor.
+A writing assistant backed by a deterministic trie word index, statistical
+n-gram and phrase continuations, a FastAPI service, and a Chrome Manifest V3
+extension with consent-based local personalization and optional universal site
+support.
 
-- **Offline after install:** no model downloads, no cloud APIs, no keys, no telemetry.
-- **Local-only:** typed text stays on your laptop (`127.0.0.1:8765`).
-- **Compact data:** all bundled data is under 12 MB (50 MB budget).
-
-## Quick Install & Run
+## Quick Local Run
 
 ```bash
 ./install.sh
 ```
 
-`install.sh` sets up `.venv`, installs pinned runtime dependencies, verifies the
-bundled dataset checksums (`python main.py check`), starts the local service on
-`http://127.0.0.1:8765`, and opens the Writing Pad demo editor.
+`install.sh` creates `.venv`, installs pinned dependencies, verifies bundled
+checksums (`python main.py check`), starts the local service on
+`http://127.0.0.1:8765`, and launches Chrome with the unpacked extension.
 
-### Load the Chrome Extension (MV3)
+Or open `http://127.0.0.1:8765/` directly — the Writing Pad works standalone
+and automatically hands off to the Chrome extension when loaded.
 
-1. Open `chrome://extensions` in Chrome and enable **Developer mode**.
-2. Click **Load unpacked** and select the [`extension/`](extension) folder.
-3. Open `http://127.0.0.1:8765/` and start typing.
-   - Use **ArrowUp / ArrowDown** to cycle suggestions, **Tab** to accept, **Esc** to dismiss.
-   - Click the extension toolbar icon to change `topic`, `formality`, `scope`, `presentation`, or toggle debug confidence/source display.
+## Public API Deployment & Shareable Extension
 
-## Manual Setup & Commands
+### 1. Host the API publicly (Docker / Render)
+
+The repository includes [Dockerfile](Dockerfile) and [render.yaml](render.yaml).
+Environment variables:
+
+- `AA_ALLOW_REMOTE=1` — enables remote binding (`0.0.0.0`) and configurable CORS (`AA_CORS_ORIGINS`, default `*`).
+- `AA_PORT` / `PORT` — listening port (defaults to `8765` locally, `8000` in Docker).
+- `AA_API_KEY` — optional shared key required via `X-API-Key` on `/suggest` and `/settings`.
+- `AA_RATE_LIMIT_PER_MIN` — optional per-IP limit (default `120` in Docker, `0` locally).
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Start the local FastAPI service (127.0.0.1:8765)
-python server.py
-
-# CLI engine demo, parity check, and prefix query
-python main.py demo
-python main.py check
-python main.py query app -k 5
+docker build -t autocomplete-assistant .
+docker run -p 8000:8000 -e AA_API_KEY=your-secret autocomplete-assistant
 ```
+
+### 2. Package & share the Chrome extension
+
+```bash
+./scripts/package_extension.sh
+```
+
+This creates `dist/autocomplete-extension.zip`. Users can unzip it, load it via
+`chrome://extensions` → **Developer mode** → **Load unpacked**, and:
+- Set **API Endpoint → Server URL** (and optional **API Key**) in the extension popup to point to your hosted URL or keep `http://127.0.0.1:8765`.
+- Click **Enable on site** in the popup to grant per-site permission on any webpage (`textarea`, text/search `input`, `contenteditable`; password/payment fields are skipped).
+- Toggle **Learn from my typing (local only)** for consent-based on-device personalization stored solely in `chrome.storage.local` (never sent to the API).
 
 ## Controls
 
 | Control | Options | Effect |
 |---|---|---|
-| `topic` | `general`, `technology`, `food` | Boosts domain vocabulary from bundled tech/food term files |
+| `topic` | `general`, `technology`, `food`, `phrase` | Boosts domain vocabulary or predicts from the phrase profile (`phrases.tsv.gz`) |
 | `formality` | `formal`, `informal` | Switches between formal and informal n-gram corpora + style lexicon |
 | `scope` | `current-only`, `include-next` | Completes current word only, or predicts next word / 2–5 word phrases |
 | `presentation` | `popup`, `ghost` | Renders suggestions as a caret dropdown menu or inline ghost text |
 
-Multi-word continuations (`2–5` words) only promote when corpus support is `>= 50`
-occurrences and `phrase_count / context_count >= 0.30`.
+Multi-word continuations (`2–5` words) in `general`/`technology`/`food` promote
+only when corpus support is `>= 50` and `phrase_count / context_count >= 0.30`.
 
-## Testing & Linting
+## CLI, Testing & Linting
 
 ```bash
+python main.py demo
+python main.py check
+python main.py query app -k 5
+
 pip install -e ".[dev,build]"
 ruff check .
-node --check editor/editor.js extension/popup.js extension/content.js
+node --check editor/editor.js extension/personalizer.js extension/popup.js extension/content.js extension/background.js
 pytest -v
 ```
 
-To skip the dataset rebuild test (`tests/test_data.py`) when only `[dev]` is
-installed: `pytest -k "not rebuild" -v`.
+To skip the byte-identical dataset rebuild test (`tests/test_data.py`), run
+`pytest -k "not rebuild" -v`.
 
-## Files
+## Notices
 
-- `autocomplete.py` — `TrieIndex` with per-node top-`k` cache and brute-force benchmark
-- `continuation.py` — `DomainProfile`, `ProfileRegistry`, `NgramContinuation`, `WritingAssistant`
-- `server.py` — Local FastAPI service (`/health`, `/settings`, `/suggest`, demo editor)
-- `editor/` — Bundled plain HTML/CSS/JS Writing Pad
-- `extension/` — Chrome MV3 extension (`manifest.json`, popup controls, content script)
-- `main.py` — CLI (`demo`, `check`, `query`)
-- `scripts/build_data.py` — Deterministic dataset builder using `data/pinned/`
-- `PRODUCT.md` — V1 scope and phase contract
-- `NOTICE.md` — Data source attributions and licenses
+All data sources, licenses, and attributions are recorded in [NOTICE.md](NOTICE.md).
+Product scope is frozen in [PRODUCT.md](PRODUCT.md).

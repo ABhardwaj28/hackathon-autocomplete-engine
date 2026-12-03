@@ -19,6 +19,7 @@
           <option value="general">General</option>
           <option value="technology">Technology</option>
           <option value="food">Food</option>
+          <option value="phrase">Phrase</option>
         </select>
       </label>
 
@@ -50,13 +51,45 @@
         <input type="checkbox" id="debug" name="debug" />
         <span>Show debug confidence &amp; source</span>
       </label>
+
+      <div class="section">
+        <label class="toggle plain">
+          <input type="checkbox" id="personal-enabled" />
+          <span>Learn from my typing (local only)</span>
+        </label>
+        <div class="row">
+          <span id="personal-stats" class="muted">0 words learned</span>
+          <button type="button" id="clear-personal" class="btn-link">Clear</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="row">
+          <span id="site-label" class="muted">This site</span>
+          <button type="button" id="toggle-site" class="btn-small">Enable on site</button>
+        </div>
+      </div>
+
+      <details class="advanced">
+        <summary>API Endpoint</summary>
+        <label class="field">
+          <span>Server URL</span>
+          <input type="url" id="api-url" placeholder="http://127.0.0.1:8765" />
+        </label>
+        <label class="field">
+          <span>API Key (optional)</span>
+          <input type="password" id="api-key" placeholder="Optional X-API-Key" />
+        </label>
+        <button type="button" id="save-endpoint" class="btn-small">Apply endpoint</button>
+      </details>
     </form>
 
     <footer class="foot">
-      <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">Open Demo Editor</a>
+      <a id="open-editor" href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">Open Demo Editor</a>
       <span id="saved-msg" aria-live="polite"></span>
     </footer>
   </main>
+  <script src="personalizer.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

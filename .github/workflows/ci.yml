@@ -28,7 +28,7 @@ jobs:
         run: ruff check .
 
       - name: Check JavaScript syntax
-        run: node --check editor/editor.js extension/popup.js extension/content.js
+        run: node --check editor/editor.js extension/personalizer.js extension/popup.js extension/content.js extension/background.js
 
       - name: Verify data budget, reproducibility, engine, API, and extension
         run: |

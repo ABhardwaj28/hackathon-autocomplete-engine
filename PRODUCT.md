@@ -23,7 +23,7 @@ A person writing an ordinary document on a laptop who wants less typing and fewe
 
 The user can set four controls:
 
-1. `topic`: `general` | `technology` | `food`
+1. `topic`: `general` | `technology` | `food` | `phrase`
 2. `formality`: `formal` | `informal`
 3. `scope`: `current-only` | `include-next`
 4. `presentation`: `popup` | `ghost`
@@ -59,11 +59,12 @@ The Kaggle dataset `zq1200/google-autocomplete-data-for-dataset` is **not** used
 
 ## Non-goals / future scope
 
-### V2 — only after explicit approval
-- On-device personalization from user typing, consent-based and local-only.
-- Universal site support with careful permissions.
-- Phrase mode as a real domain profile.
-- iPhone and Android keyboard extensions.
+### V2 — Approved (Items 1, 2, 3 + Public API/Extension)
+- **Item 1 (On-device personalization):** Opt-in, consent-based local learning stored strictly in browser `chrome.storage.local` (with clear/reset); learned words and transitions are never sent to the server.
+- **Item 2 (Universal site support):** Chrome MV3 extension uses `optional_host_permissions` (`http://*/*`, `https://*/*`) + `activeTab` + `scripting` with per-site user activation; supports `<textarea>`, `<input type="text|search|email">`, and `contenteditable`, while excluding password and sensitive fields.
+- **Item 3 (Phrase mode profile):** `topic` adds `phrase` (`general` | `technology` | `food` | `phrase`) backed by `phrases.tsv.gz`.
+- **Public API / extension distribution:** `server.py` supports env-configured bind host/port, CORS origins, optional `API_KEY`, and rate limiting (keeping `127.0.0.1:8765` as local default), plus `Dockerfile` and extension zip packaging.
+- **Excluded:** iPhone and Android keyboard extensions (Item 4) remain future scope.
 
 ### V3 — only after explicit approval
 - Landing page.

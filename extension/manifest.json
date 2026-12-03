@@ -1,16 +1,23 @@
 {
   "manifest_version": 3,
-  "name": "Offline Autocomplete Writing Assistant",
-  "version": "1.0.0",
-  "description": "Local-only writing assistant powered by 127.0.0.1.",
-  "permissions": ["storage"],
+  "name": "Autocomplete Writing Assistant",
+  "version": "2.0.0",
+  "description": "Writing assistant with domain profiles, consent-based local personalization, and popup/ghost suggestions.",
+  "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
     "http://127.0.0.1:8765/*",
     "http://localhost:8765/*"
   ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Writing Assistant Settings"
+    "default_title": "Writing Assistant Controls"
   },
   "content_scripts": [
     {
@@ -18,7 +25,7 @@
         "http://127.0.0.1:8765/*",
         "http://localhost:8765/*"
       ],
-      "js": ["content.js"],
+      "js": ["personalizer.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }

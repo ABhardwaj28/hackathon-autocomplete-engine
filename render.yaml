@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: autocomplete-writing-assistant
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: AA_ALLOW_REMOTE
+        value: "1"
+      - key: AA_RATE_LIMIT_PER_MIN
+        value: "120"

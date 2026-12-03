@@ -125,6 +125,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.client.get("/editor.js").status_code, 200)
         self.assertEqual(self.client.get("/assistant-ui.css").status_code, 200)
         self.assertEqual(self.client.get("/assistant-ui.js").status_code, 200)
+        self.assertEqual(self.client.get("/personalizer.js").status_code, 200)
 
         cors = self.client.get(
             "/health",
@@ -136,18 +137,62 @@ class ServerTests(unittest.TestCase):
             "chrome-extension://abcdefghijklmnop",
         )
 
-    def test_extension_manifest_is_valid_mv3_and_localhost_scoped(self) -> None:
+    def test_extension_manifest_is_valid_mv3_and_safe_permissions(self) -> None:
         ext_dir = Path("extension")
         manifest = json.loads((ext_dir / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifest_version"], 3)
         self.assertTrue((ext_dir / manifest["action"]["default_popup"]).exists())
+        self.assertTrue((ext_dir / manifest["background"]["service_worker"]).exists())
         for host in manifest["host_permissions"]:
             self.assertRegex(host, r"^http://(127\.0\.0\.1|localhost):8765/")
+        self.assertEqual(
+            manifest["optional_host_permissions"],
+            ["http://*/*", "https://*/*"],
+        )
         for cs in manifest["content_scripts"]:
             for match in cs["matches"]:
                 self.assertRegex(match, r"^http://(127\.0\.0\.1|localhost):8765/")
             for asset in (*cs["js"], *cs["css"]):
                 self.assertTrue((ext_dir / asset).exists(), asset)
+
+    def test_public_mode_api_key_rate_limit_and_phrase_topic(self) -> None:
+        trie = TrieIndex([("running", 0.9)], k=5)
+        assistant = WritingAssistant(trie, ProfileRegistry(self.data_dir))
+        public_client = TestClient(
+            create_app(
+                assistant=assistant,
+                settings_path=self.settings_path,
+                data_dir=self.data_dir,
+                api_key="secret-token",
+                allow_remote=True,
+                rate_limit_per_min=2,
+            )
+        )
+        self.assertEqual(public_client.get("/health").json()["mode"], "public")
+        self.assertEqual(public_client.get("/suggest", params={"q": "run"}).status_code, 401)
+        self.assertEqual(
+            public_client.get(
+                "/suggest",
+                params={"q": "run"},
+                headers={"X-API-Key": "secret-token"},
+            ).status_code,
+            200,
+        )
+        phrase_res = public_client.get(
+            "/suggest",
+            params={"context": "the", "topic": "phrase"},
+            headers={"X-API-Key": "secret-token"},
+        )
+        self.assertEqual(phrase_res.status_code, 200)
+        self.assertEqual(phrase_res.json()["suggestions"][0]["text"], "cat sat")
+        self.assertEqual(
+            public_client.get(
+                "/suggest",
+                params={"q": "run"},
+                headers={"X-API-Key": "secret-token"},
+            ).status_code,
+            429,
+        )
 
 
 if __name__ == "__main__":

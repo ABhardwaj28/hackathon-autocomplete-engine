@@ -1,32 +1,128 @@
-const API_BASE = "http://127.0.0.1:8765";
+const DEFAULT_API = "http://127.0.0.1:8765";
 const FIELDS = ["topic", "formality", "scope", "presentation"];
 
 const connBadge = document.getElementById("conn");
 const savedMsg = document.getElementById("saved-msg");
 const debugBox = document.getElementById("debug");
+const personalBox = document.getElementById("personal-enabled");
+const personalStats = document.getElementById("personal-stats");
+const clearPersonalBtn = document.getElementById("clear-personal");
+const siteLabel = document.getElementById("site-label");
+const toggleSiteBtn = document.getElementById("toggle-site");
+const apiUrlInput = document.getElementById("api-url");
+const apiKeyInput = document.getElementById("api-key");
+const saveEndpointBtn = document.getElementById("save-endpoint");
+const openEditorLink = document.getElementById("open-editor");
 
-async function init() {
-  const stored = await chrome.storage.local.get({ debug: false });
-  debugBox.checked = Boolean(stored.debug);
+let currentApiBase = DEFAULT_API;
+let currentApiKey = "";
+let activeTab = null;
+let activeOriginPattern = null;
 
+function normalizeBaseUrl(raw) {
+  const cleaned = String(raw || DEFAULT_API).trim().replace(/\/+$/, "");
+  const parsed = new URL(cleaned);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Invalid protocol");
+  }
+  return parsed.origin;
+}
+
+function apiHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (currentApiKey) {
+    headers["X-API-Key"] = currentApiKey;
+  }
+  return headers;
+}
+
+function flashSaved(msg) {
+  savedMsg.textContent = msg;
+  setTimeout(() => {
+    if (savedMsg.textContent === msg) {
+      savedMsg.textContent = "";
+    }
+  }, 1500);
+}
+
+function renderPersonalStats(model) {
+  const count = Object.keys(model?.words || {}).length;
+  personalStats.textContent = `${count} ${count === 1 ? "word" : "words"} learned`;
+}
+
+async function refreshConnection() {
+  openEditorLink.href = `${currentApiBase}/`;
   try {
     const [healthRes, settingsRes] = await Promise.all([
-      fetch(`${API_BASE}/health`),
-      fetch(`${API_BASE}/settings`),
+      fetch(`${currentApiBase}/health`, { headers: apiHeaders() }),
+      fetch(`${currentApiBase}/settings`, { headers: apiHeaders() }),
     ]);
     if (!healthRes.ok || !settingsRes.ok) {
-      throw new Error("Service unavailable");
+      throw new Error("Unavailable");
     }
     const settings = await settingsRes.json();
     for (const id of FIELDS) {
       document.getElementById(id).value = settings[id];
     }
-    connBadge.textContent = "Localhost OK";
+    connBadge.textContent = currentApiBase === DEFAULT_API ? "Localhost OK" : "API OK";
     connBadge.classList.add("ok");
   } catch {
     connBadge.textContent = "Offline";
     connBadge.classList.remove("ok");
   }
+}
+
+async function refreshSiteButton() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  activeTab = tab || null;
+  if (!tab?.url) {
+    siteLabel.textContent = "No active tab";
+    toggleSiteBtn.disabled = true;
+    return;
+  }
+  try {
+    const url = new URL(tab.url);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      siteLabel.textContent = "Unsupported page";
+      toggleSiteBtn.disabled = true;
+      return;
+    }
+    activeOriginPattern = `${url.origin}/*`;
+    siteLabel.textContent = url.hostname;
+    if (url.origin === DEFAULT_API || url.origin === "http://localhost:8765") {
+      toggleSiteBtn.textContent = "Built-in active";
+      toggleSiteBtn.classList.add("active");
+      toggleSiteBtn.disabled = true;
+      return;
+    }
+    const { enabledSites = {} } = await chrome.storage.local.get({ enabledSites: {} });
+    const hasPerm = await chrome.permissions.contains({ origins: [activeOriginPattern] });
+    const active = Boolean(enabledSites[activeOriginPattern] && hasPerm);
+    toggleSiteBtn.textContent = active ? "Enabled" : "Enable on site";
+    toggleSiteBtn.classList.toggle("active", active);
+    toggleSiteBtn.disabled = false;
+  } catch {
+    siteLabel.textContent = "Unsupported page";
+    toggleSiteBtn.disabled = true;
+  }
+}
+
+async function init() {
+  const stored = await chrome.storage.local.get({
+    debug: false,
+    apiBase: DEFAULT_API,
+    apiKey: "",
+    personalModel: Personalizer.createModel(false),
+  });
+  debugBox.checked = Boolean(stored.debug);
+  currentApiBase = stored.apiBase || DEFAULT_API;
+  currentApiKey = stored.apiKey || "";
+  apiUrlInput.value = currentApiBase;
+  apiKeyInput.value = currentApiKey;
+  personalBox.checked = Boolean(stored.personalModel?.enabled);
+  renderPersonalStats(stored.personalModel);
+
+  await Promise.all([refreshConnection(), refreshSiteButton()]);
 }
 
 async function saveSettings() {
@@ -35,31 +131,106 @@ async function saveSettings() {
     payload[id] = document.getElementById(id).value;
   }
   const debug = debugBox.checked;
+  const { personalModel = Personalizer.createModel(false) } = await chrome.storage.local.get({
+    personalModel: Personalizer.createModel(false),
+  });
+  personalModel.enabled = personalBox.checked;
 
   try {
-    const res = await fetch(`${API_BASE}/settings`, {
+    const res = await fetch(`${currentApiBase}/settings`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: apiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
       throw new Error("Save failed");
     }
     const saved = await res.json();
-    await chrome.storage.local.set({ settings: saved, debug, updatedAt: Date.now() });
-    savedMsg.textContent = "Saved";
-    setTimeout(() => {
-      savedMsg.textContent = "";
-    }, 1200);
+    await chrome.storage.local.set({
+      settings: saved,
+      debug,
+      personalModel,
+      updatedAt: Date.now(),
+    });
+    flashSaved("Saved");
   } catch {
-    await chrome.storage.local.set({ debug, updatedAt: Date.now() });
-    savedMsg.textContent = "Server offline";
+    await chrome.storage.local.set({ debug, personalModel, updatedAt: Date.now() });
+    flashSaved("Saved locally");
   }
 }
+
+clearPersonalBtn.addEventListener("click", async () => {
+  const cleared = Personalizer.createModel(personalBox.checked);
+  await chrome.storage.local.set({ personalModel: cleared, updatedAt: Date.now() });
+  renderPersonalStats(cleared);
+  flashSaved("Cleared");
+});
+
+toggleSiteBtn.addEventListener("click", async () => {
+  if (!activeOriginPattern || !activeTab?.id) {
+    return;
+  }
+  const { enabledSites = {} } = await chrome.storage.local.get({ enabledSites: {} });
+  const currentlyActive = toggleSiteBtn.classList.contains("active");
+
+  if (currentlyActive) {
+    delete enabledSites[activeOriginPattern];
+    await chrome.storage.local.set({ enabledSites });
+    await refreshSiteButton();
+    flashSaved("Disabled (reload tab)");
+    return;
+  }
+
+  const granted = await chrome.permissions.request({ origins: [activeOriginPattern] });
+  if (!granted) {
+    flashSaved("Permission denied");
+    return;
+  }
+  enabledSites[activeOriginPattern] = true;
+  await chrome.storage.local.set({ enabledSites });
+  try {
+    await chrome.scripting.insertCSS({ target: { tabId: activeTab.id }, files: ["content.css"] });
+    await chrome.scripting.executeScript({
+      target: { tabId: activeTab.id },
+      files: ["personalizer.js", "content.js"],
+    });
+  } catch {
+    // Tab may disallow injection.
+  }
+  await refreshSiteButton();
+  flashSaved("Enabled");
+});
+
+saveEndpointBtn.addEventListener("click", async () => {
+  try {
+    const normalized = normalizeBaseUrl(apiUrlInput.value);
+    const originPattern = `${normalized}/*`;
+    if (normalized !== DEFAULT_API && normalized !== "http://localhost:8765") {
+      const granted = await chrome.permissions.request({ origins: [originPattern] });
+      if (!granted) {
+        flashSaved("Host permission denied");
+        return;
+      }
+    }
+    currentApiBase = normalized;
+    currentApiKey = apiKeyInput.value.trim();
+    apiUrlInput.value = normalized;
+    await chrome.storage.local.set({
+      apiBase: currentApiBase,
+      apiKey: currentApiKey,
+      updatedAt: Date.now(),
+    });
+    await refreshConnection();
+    flashSaved("Endpoint applied");
+  } catch {
+    flashSaved("Invalid URL");
+  }
+});
 
 for (const id of FIELDS) {
   document.getElementById(id).addEventListener("change", saveSettings);
 }
 debugBox.addEventListener("change", saveSettings);
+personalBox.addEventListener("change", saveSettings);
 
 init();

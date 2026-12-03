@@ -147,6 +147,21 @@ class ContinuationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             DomainProfile("general", "unknown", self.data)
 
+    def test_phrase_topic_profile_returns_phrase_continuations(self) -> None:
+        profile = self.make_profile(
+            ["2\trunning shoes\t10"],
+            [
+                "running shoes for men\t25\t4",
+                "running shoes nike\t15\t3",
+            ],
+            topic="phrase",
+        )
+        result = NgramContinuation(profile).suggest("running", k=2)
+        self.assertEqual(result.suggestions[0].continuation, "shoes for men")
+        self.assertEqual(result.suggestions[0].source, "phrase")
+        self.assertAlmostEqual(result.suggestions[0].confidence, 25 / 40)
+        self.assertEqual(result.suggestions[1].continuation, "shoes nike")
+
     def test_ngram_chain_promotes_up_to_five_words(self) -> None:
         profile = self.make_profile(
             [

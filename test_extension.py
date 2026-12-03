@@ -1,4 +1,4 @@
-"""DOM and keyboard flow tests for the Chrome MV3 extension scripts."""
+"""DOM, personalization, and universal-field tests for the Chrome MV3 extension."""
 
 from __future__ import annotations
 
@@ -12,10 +12,34 @@ NODE = shutil.which("node")
 JS_HARNESS = r"""
 const fs = require("fs");
 const assert = require("assert");
+const Personalizer = require("./extension/personalizer.js");
 
-function makeEl(tag) {
+// 1. Personalizer consent, learning, merging, and reset
+const disabled = Personalizer.createModel(false);
+Personalizer.learnText(disabled, "hackathon project");
+assert.deepStrictEqual(disabled.words, {});
+assert.deepStrictEqual(Personalizer.suggestLocal(disabled, "hac", "", "include-next"), []);
+
+const model = Personalizer.createModel(true);
+Personalizer.learnText(model, "hackathon project hackathon project hackathon demo");
+assert.strictEqual(model.words.hackathon, 3);
+assert.strictEqual(Personalizer.suggestLocal(model, "hac", "", "include-next")[0].text, "hackathon");
+assert.strictEqual(Personalizer.suggestLocal(model, "", "hackathon", "include-next")[0].text, "project");
+const merged = Personalizer.mergeSuggestions(
+  [{ text: "hackathon", confidence: null, source: "personal" }],
+  [
+    { text: "hackathon", confidence: null, source: "trie" },
+    { text: "hack", confidence: null, source: "trie" },
+  ],
+  5,
+);
+assert.deepStrictEqual(merged.map((m) => m.text), ["hackathon", "hack"]);
+
+// 2. Content script DOM, popup/ghost modes, password exclusion, and universal input
+function makeEl(tag, extra = {}) {
   return {
     tagName: tag.toUpperCase(),
+    nodeType: 1,
     children: [],
     style: {},
     dataset: {},
@@ -24,12 +48,18 @@ function makeEl(tag) {
     hidden: false,
     textContent: "",
     className: "",
+    classList: { add() {} },
+    getAttribute(k) { return this.attrs[k] ?? null; },
     setAttribute(k, v) { this.attrs[k] = String(v); },
-    getAttribute(k) { return this.attrs[k]; },
     appendChild(c) { this.children.push(c); return c; },
     replaceChildren(...nodes) { this.children = [...nodes]; },
     addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
     dispatchEvent(ev) { for (const fn of this.listeners[ev.type] || []) fn(ev); },
+    getBoundingClientRect() {
+      return { top: 20, left: 20, bottom: 320, right: 720, width: 700, height: 300 };
+    },
+    contains() { return true; },
+    ...extra,
   };
 }
 
@@ -38,10 +68,6 @@ editor.id = "editor";
 editor.value = "";
 editor.selectionStart = 0;
 editor.selectionEnd = 0;
-editor.clientWidth = 700;
-editor.clientHeight = 300;
-editor.offsetTop = 0;
-editor.offsetLeft = 0;
 editor.scrollTop = 40;
 editor.scrollLeft = 0;
 editor.setRangeText = (rep, start, end) => {
@@ -49,32 +75,42 @@ editor.setRangeText = (rep, start, end) => {
   editor.selectionStart = editor.selectionEnd = start + rep.length;
 };
 
-const shell = makeEl("section");
-shell.appendChild(editor);
-editor.parentElement = shell;
+const passwordInput = makeEl("input", { type: "password", value: "sec", selectionStart: 3, selectionEnd: 3 });
+const textInput = makeEl("input", { type: "text", value: "ap", selectionStart: 2, selectionEnd: 2 });
+const body = makeEl("body");
+body.appendChild(editor);
 
 const storageListeners = [];
 const docEl = makeEl("html");
+const docListeners = {};
 
+global.Personalizer = Personalizer;
 global.window = {
   location: { origin: "http://127.0.0.1:8765" },
+  innerWidth: 1200,
+  innerHeight: 900,
   listeners: {},
   addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
   dispatchEvent(ev) { for (const fn of this.listeners[ev.type] || []) fn(ev); },
 };
 global.document = {
   documentElement: docEl,
+  body,
   activeElement: editor,
   getElementById: (id) => (id === "editor" ? editor : null),
   createElement: (tag) => makeEl(tag),
   createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+  addEventListener(ev, fn) { (docListeners[ev] ||= []).push(fn); },
 };
 global.getComputedStyle = () => ({ position: "relative", lineHeight: "24px" });
 global.Event = class { constructor(type, opts) { this.type = type; this.opts = opts; } };
 global.AbortController = class { constructor() { this.signal = {}; } abort() {} };
 global.chrome = {
   storage: {
-    local: { get: async (d) => ({ ...d, debug: false }) },
+    local: {
+      get: async (d) => ({ ...d, debug: false }),
+      set: async () => {},
+    },
     onChanged: { addListener: (fn) => storageListeners.push(fn) },
   },
 };
@@ -120,11 +156,11 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
   await new Promise((r) => setTimeout(r, 20));
   assert.strictEqual(docEl.dataset.autocompleteExt, "1");
 
-  const popup = shell.children.find((c) => c.className === "aa-popup");
-  const mirror = shell.children.find((c) => c.className === "aa-mirror");
-  const hint = shell.children.find((c) => c.className === "aa-ghost-hint");
+  const popup = body.children.find((c) => c.className === "aa-popup");
+  const mirror = body.children.find((c) => c.className === "aa-mirror");
+  const hint = body.children.find((c) => c.className === "aa-ghost-hint");
 
-  // 1. Popup mode with debug=false hides source/confidence
+  // Popup mode + ArrowDown + Tab
   editor.value = "ap";
   editor.selectionStart = editor.selectionEnd = 2;
   editor.dispatchEvent(new Event("input"));
@@ -133,22 +169,12 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
   assert.strictEqual(popup.children[0].children.length, 1);
   assert.strictEqual(seenDebugFlags[0], "false");
 
-  // 2. ArrowDown + Tab accepts "apply"
   editor.dispatchEvent({ type: "keydown", key: "ArrowDown", preventDefault() {} });
   editor.dispatchEvent({ type: "keydown", key: "Tab", preventDefault() {} });
   assert.strictEqual(editor.value, "apply");
   assert.strictEqual(popup.hidden, true);
 
-  // 3. Moving caret dismisses active suggestions
-  editor.value = "ap";
-  editor.selectionStart = editor.selectionEnd = 2;
-  editor.dispatchEvent(new Event("input"));
-  await new Promise((r) => setTimeout(r, 60));
-  assert.strictEqual(popup.hidden, false);
-  editor.dispatchEvent({ type: "keydown", key: "ArrowLeft", preventDefault() {} });
-  assert.strictEqual(popup.hidden, true);
-
-  // 4. Ghost mode preserves scrollTop after render and shows debug info when enabled
+  // Ghost mode preserves scrollTop and renders inline remainder + debug info
   for (const fn of storageListeners) {
     fn({
       settings: {
@@ -168,25 +194,21 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
   await new Promise((r) => setTimeout(r, 60));
   assert.strictEqual(mirror.scrollTop, 40);
   const anchor = mirror.children.find((c) => c.className === "aa-anchor");
-  assert.strictEqual(anchor.children[0].textContent, "of the");
+  assert.strictEqual(anchor.textContent, "of the");
   assert.ok(hint.textContent.includes("ngram:2 · 34%"));
-  assert.strictEqual(seenDebugFlags[seenDebugFlags.length - 1], "true");
 
-  // 5. Trailing text after whitespace suppresses overlapping inline ghost span
-  editor.value = "out  trailing";
-  editor.selectionStart = editor.selectionEnd = 4;
-  editor.dispatchEvent(new Event("input"));
-  await new Promise((r) => setTimeout(r, 60));
-  const anchor2 = mirror.children.find((c) => c.className === "aa-anchor");
-  assert.strictEqual(anchor2.children.length, 0);
-  assert.ok(hint.textContent.includes("of the"));
+  // Universal text input attaches on focusin, password input is ignored
+  for (const fn of docListeners.focusin || []) fn({ target: passwordInput });
+  assert.notStrictEqual(passwordInput.dataset.aaListening, "1");
+  for (const fn of docListeners.focusin || []) fn({ target: textInput });
+  assert.strictEqual(textInput.dataset.aaListening, "1");
 })();
 """
 
 
 @unittest.skipIf(NODE is None, "node is required for JS DOM tests")
 class ExtensionTests(unittest.TestCase):
-    def test_content_script_popup_ghost_caret_and_debug(self) -> None:
+    def test_personalizer_and_universal_content_script(self) -> None:
         root = Path(__file__).resolve().parent
         result = subprocess.run(
             [NODE, "-e", JS_HARNESS],

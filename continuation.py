@@ -27,6 +27,7 @@ class Topic(StrEnum):
     GENERAL = "general"
     TECHNOLOGY = "technology"
     FOOD = "food"
+    PHRASE = "phrase"
 
 
 class Formality(StrEnum):
@@ -85,6 +86,14 @@ class ProfileKey(NamedTuple):
 class _PhraseEntry:
     phrase: str
     count: int
+
+
+@dataclass(frozen=True)
+class _PhraseIndex:
+    best_high_conf: dict[str, _PhraseEntry]
+    top_by_prefix: dict[str, list[_PhraseEntry]]
+    prefix_totals: dict[str, int]
+    word_weights: dict[str, float]
 
 
 @dataclass
@@ -166,24 +175,37 @@ def load_terms(path: Path) -> dict[str, float]:
     return {term: float(score) for term, score, _source in _iter_gz_tsv(path)}
 
 
-def load_phrase_index(
-    path: Path,
-) -> tuple[dict[str, _PhraseEntry], dict[str, int]]:
-    """Index phrase prefixes to their best eligible continuation and prefix total."""
-    best_by_prefix: dict[str, _PhraseEntry] = {}
+def load_phrase_index(path: Path) -> _PhraseIndex:
+    """Index phrase prefixes for high-confidence promotion and phrase-profile lookup."""
+    best_high_conf: dict[str, _PhraseEntry] = {}
+    all_by_prefix: dict[str, list[_PhraseEntry]] = defaultdict(list)
     prefix_totals: dict[str, int] = defaultdict(int)
+    word_counts: dict[str, int] = defaultdict(int)
+
     for phrase, count_s, word_count_s in _iter_gz_tsv(path):
         count = int(count_s)
         word_count = int(word_count_s)
         words = phrase.split(" ")
+        entry = _PhraseEntry(phrase, count)
+        for word in words:
+            if word not in STOPWORDS and len(word) > 1:
+                word_counts[word] += count
         for split in range(1, min(len(words), 5)):
             prefix = " ".join(words[:split])
             prefix_totals[prefix] += count
+            all_by_prefix[prefix].append(entry)
             if 2 <= word_count <= 9 and count >= MIN_PHRASE_COUNT:
-                prev = best_by_prefix.get(prefix)
+                prev = best_high_conf.get(prefix)
                 if prev is None or (count, phrase) > (prev.count, prev.phrase):
-                    best_by_prefix[prefix] = _PhraseEntry(phrase, count)
-    return best_by_prefix, dict(prefix_totals)
+                    best_high_conf[prefix] = entry
+
+    top_by_prefix = {
+        prefix: sorted(entries, key=lambda e: (-e.count, e.phrase))[:10]
+        for prefix, entries in all_by_prefix.items()
+    }
+    max_word = max(word_counts.values(), default=1)
+    word_weights = {word: count / max_word for word, count in word_counts.items()}
+    return _PhraseIndex(best_high_conf, top_by_prefix, dict(prefix_totals), word_weights)
 
 
 def validate_controls(
@@ -208,11 +230,12 @@ class DomainProfile:
         self.topic = self.key.topic
         self.formality = self.key.formality
         self.ngrams = load_ngrams(data_dir / f"ngrams_{self.formality}.tsv.gz")
-        self._phrase_by_prefix, self._phrase_prefix_totals = load_phrase_index(
-            data_dir / "phrases.tsv.gz"
-        )
+        self._phrase_index = load_phrase_index(data_dir / "phrases.tsv.gz")
         term_file = TOPIC_TERM_FILES.get(self.topic)
-        self.terms = load_terms(data_dir / term_file) if term_file else {}
+        if self.topic == Topic.PHRASE:
+            self.terms = self._phrase_index.word_weights
+        else:
+            self.terms = load_terms(data_dir / term_file) if term_file else {}
         self.style_terms = STYLE_LEXICON[self.formality]
 
     def matches_for(self, order: int, prefix: str) -> list[tuple[str, int]]:
@@ -222,11 +245,44 @@ class DomainProfile:
         return 1.0 + self.terms.get(word, 0.0) + self.style_terms.get(word, 0.0)
 
     def phrase_for(self, seed: str, typed_prefix: str) -> tuple[_PhraseEntry, int] | None:
-        entry = self._phrase_by_prefix.get(seed)
+        entry = self._phrase_index.best_high_conf.get(seed)
         if entry is None:
             return None
-        context_count = self._phrase_prefix_totals.get(typed_prefix, entry.count)
+        context_count = self._phrase_index.prefix_totals.get(typed_prefix, entry.count)
         return entry, context_count
+
+    def phrase_continuations(self, tokens: list[str], k: int) -> tuple[list[ContinuationResult], float]:
+        if not tokens:
+            return [], 0.0
+        max_span = min(4, len(tokens))
+        seen: dict[str, ContinuationResult] = {}
+        highest_span = 0
+        for span in range(max_span, 0, -1):
+            typed_prefix = " ".join(tokens[-span:])
+            entries = self._phrase_index.top_by_prefix.get(typed_prefix, [])
+            if not entries:
+                continue
+            highest_span = max(highest_span, span)
+            total = self._phrase_index.prefix_totals.get(typed_prefix, 1) or 1
+            discount = 0.5 ** (max_span - span)
+            for entry in entries:
+                remaining = entry.phrase.split(" ")[span:]
+                if not (1 <= len(remaining) <= 5):
+                    continue
+                text = " ".join(remaining)
+                confidence = entry.count / total
+                score = confidence * discount
+                prev = seen.get(text)
+                if prev is None or score > prev.score:
+                    seen[text] = ContinuationResult(
+                        word=remaining[0],
+                        score=score,
+                        confidence=confidence,
+                        source="phrase",
+                        continuation=text if len(remaining) >= 2 else None,
+                    )
+        ranked = sorted(seen.values(), key=lambda r: (-r.score, r.continuation or r.word))[:k]
+        return ranked, highest_span / max_span
 
 
 class ProfileRegistry:
@@ -251,6 +307,29 @@ class NgramContinuation:
 
     def suggest(self, context: str, k: int = 5) -> ContinuationResponse:
         tokens = tokenize(context)[-CONTEXT_TOKENS:]
+        if self.profile.topic == Topic.PHRASE:
+            phrase_hits, phrase_cov = self.profile.phrase_continuations(tokens, k)
+            if len(phrase_hits) >= k:
+                return ContinuationResponse(phrase_hits, phrase_cov, len(tokens), self.profile.key)
+            ngram_res = self._suggest_ngrams(tokens, k)
+            existing = {r.continuation or r.word for r in phrase_hits}
+            merged = list(phrase_hits)
+            for item in ngram_res.suggestions:
+                label = item.continuation or item.word
+                if label not in existing:
+                    merged.append(item)
+                    existing.add(label)
+                if len(merged) >= k:
+                    break
+            return ContinuationResponse(
+                merged,
+                max(phrase_cov, ngram_res.coverage),
+                len(tokens),
+                self.profile.key,
+            )
+        return self._suggest_ngrams(tokens, k)
+
+    def _suggest_ngrams(self, tokens: list[str], k: int) -> ContinuationResponse:
         attempted = min(MAX_NGRAM_ORDER, len(tokens) + 1)
         candidates: dict[str, _Candidate] = {}
         highest_matched_order = 0

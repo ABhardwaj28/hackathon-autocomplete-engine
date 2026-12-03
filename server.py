@@ -1,12 +1,16 @@
-"""Local FastAPI service for the offline autocomplete writing assistant."""
+"""Local and deployable FastAPI service for the autocomplete writing assistant."""
 
 from __future__ import annotations
 
+import hmac
 import json
+import os
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
@@ -105,17 +109,57 @@ class SettingsStore:
         return updated
 
 
+class RateLimiter:
+    """Simple per-IP sliding-window rate limiter (requests per 60s)."""
+
+    def __init__(self, max_per_minute: int) -> None:
+        self.max_per_minute = max_per_minute
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def check(self, key: str) -> None:
+        if self.max_per_minute <= 0:
+            return
+        now = time.monotonic()
+        cutoff = now - 60.0
+        if len(self._hits) > 4096:
+            stale = [ip for ip, q in self._hits.items() if not q or q[-1] < cutoff]
+            for ip in stale:
+                del self._hits[ip]
+        bucket = self._hits[key]
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        if len(bucket) >= self.max_per_minute:
+            raise HTTPException(status_code=429, detail="Rate limit exceeded")
+        bucket.append(now)
+
+
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes"}
+
+
 def create_app(
     assistant: WritingAssistant | None = None,
     settings_path: Path = DEFAULT_SETTINGS_FILE,
     data_file: Path = DEFAULT_DATA_FILE,
     data_dir: Path = DEFAULT_DATA_DIR,
+    api_key: str | None = None,
+    allow_remote: bool | None = None,
+    rate_limit_per_min: int | None = None,
 ) -> FastAPI:
-    """Build the FastAPI app restricted to local hosts."""
+    """Build the FastAPI app (localhost-restricted by default, configurable for cloud deploy)."""
     if assistant is None:
         trie = TrieIndex(ensure_dataset(data_file), k=MAX_K)
         registry = ProfileRegistry(data_dir)
         assistant = WritingAssistant(trie, registry)
+
+    remote = _env_flag("AA_ALLOW_REMOTE") if allow_remote is None else allow_remote
+    required_key = os.getenv("AA_API_KEY", "").strip() if api_key is None else api_key
+    limit = (
+        int(os.getenv("AA_RATE_LIMIT_PER_MIN", "0"))
+        if rate_limit_per_min is None
+        else rate_limit_per_min
+    )
+    limiter = RateLimiter(limit)
 
     store = SettingsStore(settings_path)
     initial = store.load()
@@ -123,17 +167,46 @@ def create_app(
     if (active_data_dir / f"ngrams_{initial.formality}.tsv.gz").exists():
         assistant.registry.get(initial.topic, initial.formality)
 
-    app = FastAPI(title="Autocomplete Writing Assistant", version="1.0.0")
-    app.add_middleware(
-        TrustedHostMiddleware,
-        allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"],
-    )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|chrome-extension://.*)$",
-        allow_methods=["GET", "POST"],
-        allow_headers=["*"],
-    )
+    allowed_hosts_env = os.getenv("AA_ALLOWED_HOSTS", "").strip()
+    if allowed_hosts_env:
+        allowed_hosts = [h.strip() for h in allowed_hosts_env.split(",") if h.strip()]
+    elif remote:
+        allowed_hosts = ["*"]
+    else:
+        allowed_hosts = ["127.0.0.1", "localhost", "[::1]", "testserver"]
+
+    app = FastAPI(title="Autocomplete Writing Assistant", version="2.0.0")
+    if "*" not in allowed_hosts:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+    if remote:
+        cors_origins = [
+            o.strip()
+            for o in os.getenv("AA_CORS_ORIGINS", "*").split(",")
+            if o.strip()
+        ]
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cors_origins,
+            allow_methods=["GET", "POST"],
+            allow_headers=["*"],
+        )
+    else:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|chrome-extension://.*)$",
+            allow_methods=["GET", "POST"],
+            allow_headers=["*"],
+        )
+
+    def require_access(
+        request: Request,
+        x_api_key: Annotated[str | None, Header()] = None,
+    ) -> None:
+        if required_key and (not x_api_key or not hmac.compare_digest(x_api_key, required_key)):
+            raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
+        client_ip = request.client.host if request.client else "unknown"
+        limiter.check(client_ip)
 
     @app.get("/")
     def editor_page() -> FileResponse:
@@ -155,23 +228,28 @@ def create_app(
     def assistant_ui_js() -> FileResponse:
         return FileResponse(EXTENSION_DIR / "content.js")
 
+    @app.get("/personalizer.js")
+    def personalizer_js() -> FileResponse:
+        return FileResponse(EXTENSION_DIR / "personalizer.js")
+
     @app.get("/health")
     def health() -> dict[str, object]:
         return {
             "status": "ok",
-            "host": DEFAULT_HOST,
+            "host": "0.0.0.0" if remote else DEFAULT_HOST,
+            "mode": "public" if remote else "local",
             "words": assistant.trie.total_words,
         }
 
-    @app.get("/settings", response_model=SettingsModel)
+    @app.get("/settings", response_model=SettingsModel, dependencies=[Depends(require_access)])
     def get_settings() -> SettingsModel:
         return store.load()
 
-    @app.post("/settings", response_model=SettingsModel)
+    @app.post("/settings", response_model=SettingsModel, dependencies=[Depends(require_access)])
     def post_settings(payload: SettingsPatch) -> SettingsModel:
         return store.save(payload)
 
-    @app.get("/suggest", response_model=SuggestResponse)
+    @app.get("/suggest", response_model=SuggestResponse, dependencies=[Depends(require_access)])
     def suggest(
         q: Annotated[str, Query(max_length=MAX_PREFIX_LEN, pattern=r"^[A-Za-z']*$")] = "",
         context: Annotated[str, Query(max_length=MAX_CONTEXT_LEN)] = "",
@@ -220,12 +298,24 @@ def create_app(
     return app
 
 
-def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> None:
-    if host not in LOCAL_HOSTS:
-        raise ValueError(f"Refusing non-localhost bind address: {host!r}")
+def run_server(
+    host: str | None = None,
+    port: int | None = None,
+    allow_remote: bool | None = None,
+) -> None:
+    remote = _env_flag("AA_ALLOW_REMOTE") if allow_remote is None else allow_remote
+    resolved_host = host or os.getenv("AA_HOST") or ("0.0.0.0" if remote else DEFAULT_HOST)
+    resolved_port = port or int(os.getenv("PORT") or os.getenv("AA_PORT") or DEFAULT_PORT)
+    if not remote and resolved_host not in LOCAL_HOSTS:
+        raise ValueError(f"Refusing non-localhost bind address: {resolved_host!r}")
     import uvicorn
 
-    uvicorn.run(create_app(), host=host, port=port, log_level="warning")
+    uvicorn.run(
+        create_app(allow_remote=remote),
+        host=resolved_host,
+        port=resolved_port,
+        log_level="warning",
+    )
 
 
 if __name__ == "__main__":
