@@ -7,6 +7,7 @@ from pathlib import Path
 
 import autocomplete
 from autocomplete import (
+    CompactPrefixIndex,
     TrieIndex,
     brute_force,
     load_dataset,
@@ -79,6 +80,15 @@ class AutocompleteTests(unittest.TestCase):
         for prefix in ("", "app", "he", "had"):
             self.assertEqual(self.index.suggest(prefix).suggestions,
                              second.suggest(prefix).suggestions)
+
+    def test_compact_index_matches_brute_force(self) -> None:
+        compact = CompactPrefixIndex(self.records, k=5)
+        for prefix in ("", "a", "he", "app", "had", "appropriateness", "zzzznotaword"):
+            self.assertEqual(
+                compact.suggest(prefix).suggestions,
+                brute_force(self.records, prefix, 5),
+                f"compact mismatch for {prefix!r}",
+            )
 
 
 if __name__ == "__main__":

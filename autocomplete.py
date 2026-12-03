@@ -7,8 +7,10 @@ from the old /usr/share/dict/words MD5 heuristic.
 
 from __future__ import annotations
 
+import bisect
 import heapq
 import time
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -110,6 +112,56 @@ class TrieIndex:
         if total == 0:
             return 0.0
         return 100.0 * (1.0 - items / total)
+
+
+class CompactPrefixIndex:
+    """Memory-efficient index: top-k cache for prefixes <=3 chars + bisect for >=4."""
+
+    CACHE_DEPTH = 3
+
+    def __init__(self, records: list[tuple[str, float]], k: int = 5) -> None:
+        self.k = k
+        self.total_words = len(records)
+        ordered = sorted(records, key=lambda item: item[0])
+        self._words = [word for word, _ in ordered]
+        self._scores = [score for _, score in ordered]
+
+        heaps: dict[str, list[tuple[float, str]]] = defaultdict(list)
+        for word, score in ordered:
+            item = (score, word)
+            for end in range(0, min(len(word), self.CACHE_DEPTH) + 1):
+                bucket = heaps[word[:end]]
+                heapq.heappush(bucket, item)
+                if len(bucket) > k:
+                    heapq.heappop(bucket)
+        self._prefix_cache = {
+            prefix: [(word, score) for score, word in sorted(heap, reverse=True)]
+            for prefix, heap in heaps.items()
+        }
+
+    def suggest(self, prefix: str, k: int | None = None) -> QueryResult:
+        k = min(self.k if k is None else k, self.k)
+        if len(prefix) <= self.CACHE_DEPTH:
+            suggestions = self._prefix_cache.get(prefix, [])[:k]
+            items = len(prefix) + len(suggestions)
+            return QueryResult(
+                suggestions,
+                items,
+                self.total_words,
+                TrieIndex._saved(items, self.total_words),
+            )
+
+        lo = bisect.bisect_left(self._words, prefix)
+        hi = bisect.bisect_left(self._words, prefix + "\uffff", lo)
+        top = heapq.nlargest(k, ((self._scores[i], self._words[i]) for i in range(lo, hi)))
+        suggestions = [(word, score) for score, word in top]
+        items = len(prefix) + (hi - lo)
+        return QueryResult(
+            suggestions,
+            items,
+            self.total_words,
+            TrieIndex._saved(items, self.total_words),
+        )
 
 
 # ---------------------------------------------------------------------------

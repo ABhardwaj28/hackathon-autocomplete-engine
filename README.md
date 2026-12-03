@@ -22,21 +22,25 @@ the Chrome extension when loaded.
 
 ## Public API Deployment & Shareable Extension
 
-### 1. Host the API publicly (Hugging Face Spaces, Render, or Docker)
+### 1. Host the API publicly (Free, No Docker, No Credit Card — Render Python)
 
-**Recommended permanent free host: Hugging Face Spaces (Docker SDK)** — gives
-16 GB RAM free with no credit card required (`Dockerfile` defaults to port `7860`):
+**Recommended free host: Render Native Python Web Service** (512 MB RAM, no Docker
+and no credit card required; the server uses ~262 MB peak RSS across all 8
+profiles via `CompactPrefixIndex`):
 
-1. Create a free Docker Space at `https://huggingface.co/new-space` (choose **Docker → Blank**).
-2. Run `./scripts/deploy_hf.sh <your-hf-username>/<your-space-name>` to push this repo with the Space config (`Dockerfile` listens on `0.0.0.0:7860` and honors `$PORT` on Render/Cloud Run).
+1. Sign in at `https://dashboard.render.com` with GitHub.
+2. Click **New → Blueprint** (or **New → Web Service**), select `ABhardwaj28/hackathon-autocomplete-engine`, and click **Apply** ([render.yaml](render.yaml) configures `runtime: python`, `pip install .`, and `uvicorn`).
+3. Your live `https://<service>.onrender.com` URL serves the landing page, `/download/extension.zip`, `/docs`, and `/suggest`.
 
-The repository also includes [Dockerfile](Dockerfile) and [render.yaml](render.yaml).
 Environment variables:
 
 - `AA_ALLOW_REMOTE=1` — enables remote binding (`0.0.0.0`) and configurable CORS (`AA_CORS_ORIGINS`, default `*`).
 - `AA_PORT` / `PORT` — listening port (defaults to `8765` locally, `7860` in Docker).
+- `AA_INDEX_MODE` — `compact` (default in API for ~262 MB RAM) or `trie`.
 - `AA_API_KEY` — optional shared key required via `X-API-Key` on `/suggest` and `/settings`.
-- `AA_RATE_LIMIT_PER_MIN` — optional per-IP limit (default `120` in Docker, `0` locally).
+- `AA_RATE_LIMIT_PER_MIN` — optional per-IP limit (default `120` in `render.yaml`/Docker, `0` locally).
+
+For Docker hosts (`Dockerfile` is also included):
 
 ```bash
 docker build -t autocomplete-assistant .

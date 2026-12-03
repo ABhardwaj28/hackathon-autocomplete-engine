@@ -20,7 +20,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from autocomplete import DEFAULT_DATA_FILE, TrieIndex, ensure_dataset
+from autocomplete import DEFAULT_DATA_FILE, CompactPrefixIndex, TrieIndex, ensure_dataset
 from continuation import (
     DEFAULT_DATA_DIR,
     Formality,
@@ -166,9 +166,15 @@ def create_app(
 ) -> FastAPI:
     """Build the FastAPI app (localhost-restricted by default, configurable for cloud deploy)."""
     if assistant is None:
-        trie = TrieIndex(ensure_dataset(data_file), k=MAX_K)
+        index_mode = os.getenv("AA_INDEX_MODE", "compact").strip().lower()
+        records = ensure_dataset(data_file)
+        word_index = (
+            TrieIndex(records, k=MAX_K)
+            if index_mode == "trie"
+            else CompactPrefixIndex(records, k=MAX_K)
+        )
         registry = ProfileRegistry(data_dir)
-        assistant = WritingAssistant(trie, registry)
+        assistant = WritingAssistant(word_index, registry)
 
     remote = _env_flag("AA_ALLOW_REMOTE") if allow_remote is None else allow_remote
     required_key = os.getenv("AA_API_KEY", "").strip() if api_key is None else api_key
