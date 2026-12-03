@@ -144,6 +144,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_query = sub.add_parser("query", help="query one prefix")
     p_query.add_argument("prefix")
     p_query.set_defaults(func=cmd_query)
+
+    # Let -k appear after the subcommand as well as before it. SUPPRESS keeps
+    # the top-level default intact when the flag is not repeated here.
+    for command_parser in (p_demo, p_check, p_query):
+        command_parser.add_argument(
+            "-k", type=int, default=argparse.SUPPRESS,
+            help="number of suggestions (overrides the global -k)",
+        )
     return parser
 
 
