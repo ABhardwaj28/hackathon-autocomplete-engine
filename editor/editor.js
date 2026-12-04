@@ -41,6 +41,7 @@
   const RETRY_MS = 4000;
   const CHECK_TIMEOUT_MS = 15000;
   const WAKE_WINDOW_MS = 180000;
+  const LONG_RETRY_MS = 15000;
 
   function resolveApiBase() {
     const params = new URLSearchParams(window.location.search);
@@ -213,8 +214,13 @@
       wakeDeadline = now + WAKE_WINDOW_MS;
     }
     if (now >= wakeDeadline) {
-      setEngineStatus("Engine unavailable", "down");
+      // Keep checking: the service can come back after the wake window ends.
+      setEngineStatus("Engine unavailable — retrying…", "down");
       retryBtn.hidden = false;
+      wakeTimer = setTimeout(() => {
+        wakeTimer = null;
+        refreshStatus();
+      }, LONG_RETRY_MS);
       return;
     }
     const delay = Math.min(RETRY_MS, wakeDeadline - now);
