@@ -198,6 +198,12 @@ class ContinuationTests(unittest.TestCase):
         )
         self.assertEqual(current_only.suggestions[0].text, "apple")
 
+        self.make_profile(["1\tart\t100", "1\tapple\t10"], [])
+        unigram_only = WritingAssistant(trie, ProfileRegistry(self.data))
+        fallback = unigram_only.suggest(prefix="a", context="the", debug=True)
+        self.assertEqual([s.text for s in fallback.suggestions], ["apple", "art"])
+        self.assertEqual(fallback.suggestions[0].source, "trie")
+
     def test_writing_assistant_controls(self) -> None:
         self.make_profile(["2\tthe cat\t100"], ["the cat sat\t100\t3"])
         trie = TrieIndex([("apple", 0.9), ("apply", 0.5)], k=5)

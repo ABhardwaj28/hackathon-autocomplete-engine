@@ -357,9 +357,9 @@ class NgramContinuation:
         """Re-rank current-word candidates using n-gram counts conditioned on the context."""
         tokens = tokenize(context)[-CONTEXT_TOKENS:]
         context_scores: dict[str, tuple[float, int]] = {}
-        if tokens:
+        if len(tokens) >= 1:
             attempted = min(MAX_NGRAM_ORDER, len(tokens) + 1)
-            for order in range(attempted, 0, -1):
+            for order in range(attempted, 1, -1):
                 context_prefix = " ".join(tokens[-(order - 1):]) if order > 1 else ""
                 matches = self.profile.matches_for(order, context_prefix)
                 if not matches:

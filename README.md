@@ -82,8 +82,9 @@ Multi-word continuations (`2–5` words) in `general`/`technology`/`food` promot
 only when corpus support is `>= 50` and `phrase_count / context_count >= 0.30`.
 
 When you type part of a word, its ranking uses the words you already typed: the
-n-gram counts conditioned on that context come first, and global word frequency is
-only a small fallback. Debug output labels these suggestions `context:ngram:N`.
+multi-word n-gram counts conditioned on that context come first, and global word
+frequency is only a small fallback. Debug output labels these suggestions
+`context:ngram:N` (N is 2–5); with no matching context they stay labelled `trie`.
 With `scope=current-only`, completion stays purely global-frequency based.
 
 ## CLI, Testing & Linting
