@@ -23,7 +23,7 @@ from pathlib import Path
 
 readme = Path(sys.argv[1])
 header = """---
-title: Autocomplete Writing Assistant
+title: WriteAhead
 emoji: "✍️"
 colorFrom: green
 colorTo: gray
@@ -44,7 +44,7 @@ fi
 
 git -C "$TMP_DIR" init -b main
 git -C "$TMP_DIR" add -A
-git -C "$TMP_DIR" commit -m "Deploy Autocomplete Writing Assistant to Hugging Face Spaces"
+git -C "$TMP_DIR" commit -m "Deploy WriteAhead to Hugging Face Spaces"
 git -C "$TMP_DIR" push --force "https://huggingface.co/spaces/${SPACE}" main
 
 echo "Deployed! Visit: https://huggingface.co/spaces/${SPACE}"

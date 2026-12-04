@@ -3,113 +3,124 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Autocomplete Writing Assistant — Demo, Extension &amp; API</title>
+  <title>WriteAhead — Autocomplete Writing Assistant</title>
+  <meta name="description" content="WriteAhead is an autocomplete writing assistant. Finish the word you are typing, on this page or on any website, with no model download." />
   <meta name="aa-remote-api" content="https://autocomplete-writing-assistant.onrender.com" />
   <link rel="stylesheet" href="./editor.css" />
 </head>
-<body>
-  <main class="page">
+<body class="aa-page">
+  <div class="page">
     <header class="topbar">
       <div class="brand">
-        <span class="dot" id="health-dot" aria-hidden="true"></span>
+        <span class="brand-mark" aria-hidden="true"></span>
         <div>
-          <h1>Autocomplete Writing Assistant</h1>
-          <p class="subtitle">Fast trie + n-gram completion — try it live, install the Chrome extension, or call the API.</p>
+          <h1>WriteAhead</h1>
+          <p class="brand-note">Autocomplete that finishes your word, then the next one.</p>
         </div>
       </div>
-      <div class="status-pills" aria-live="polite">
-        <span class="pill" id="engine-pill">Engine: connecting…</span>
-        <span class="pill" id="ext-pill">Mode: checking…</span>
-        <span class="pill" id="profile-pill">Profile: —</span>
+      <div class="status-strip" aria-live="polite">
+        <div class="status-cell">
+          <span class="status-label">Engine</span>
+          <span class="status-line">
+            <span class="status-mark" id="health-dot" aria-hidden="true"></span>
+            <span id="engine-pill">Connecting…</span>
+          </span>
+          <button type="button" class="retry-link" id="retry-btn" hidden>Try again</button>
+        </div>
+        <div class="status-cell">
+          <span class="status-label">Assistant</span>
+          <span class="status-line" id="ext-pill">Checking…</span>
+        </div>
       </div>
     </header>
 
-    <section class="hero-card">
-      <div class="hero-copy">
-        <h2>Use it anywhere</h2>
-        <p>Download the Chrome extension (supports any website + opt-in local learning), or test the Writing Pad below right now.</p>
-      </div>
-      <div class="hero-actions">
-        <a class="btn-primary" id="download-ext-btn" href="/download/extension.zip">Download Extension (.zip)</a>
-        <a class="btn-secondary" id="api-docs-btn" href="/docs" target="_blank" rel="noreferrer">Open API Docs</a>
+    <section class="intro">
+      <p class="lede">The next word is already here.</p>
+      <p class="intro-copy">Finish the word you are typing, then keep going. Try it in the pad below, or install the extension to use it in most text fields on the web.</p>
+      <div class="intro-actions">
+        <a class="btn btn-solid" id="download-ext-btn" href="/download/extension.zip">Download extension (.zip)</a>
+        <a class="btn" id="api-docs-btn" href="/docs" target="_blank" rel="noreferrer">API reference</a>
       </div>
     </section>
 
-    <section class="controls-bar" aria-label="Writing assistant controls">
-      <label class="ctrl">
-        <span>Topic</span>
-        <select id="ctrl-topic">
-          <option value="general">General</option>
-          <option value="technology">Technology</option>
-          <option value="food">Food</option>
-          <option value="phrase">Phrase</option>
-        </select>
-      </label>
-      <label class="ctrl">
-        <span>Formality</span>
-        <select id="ctrl-formality">
-          <option value="formal">Formal</option>
-          <option value="informal">Informal</option>
-        </select>
-      </label>
-      <label class="ctrl">
-        <span>Scope</span>
-        <select id="ctrl-scope">
-          <option value="include-next">Current + Next</option>
-          <option value="current-only">Current Only</option>
-        </select>
-      </label>
-      <label class="ctrl">
-        <span>Mode</span>
-        <select id="ctrl-presentation">
-          <option value="popup">Popup</option>
-          <option value="ghost">Ghost</option>
-        </select>
-      </label>
-      <label class="ctrl-check">
-        <input type="checkbox" id="debug-toggle" />
-        <span>Debug</span>
-      </label>
-    </section>
-
-    <section class="editor-shell">
-      <label class="sr-only" for="editor">Document text</label>
-      <textarea
-        id="editor"
-        rows="10"
-        spellcheck="false"
-        autocomplete="off"
-        placeholder="Start typing here… Try &quot;app&quot;, &quot;the history of &quot;, or switch Topic to Phrase and type &quot;running &quot;."
-      ></textarea>
-      <footer class="editor-footer">
-        <span id="word-count">0 words</span>
-        <span class="shortcuts">
-          <kbd>Tab</kbd> accept · <kbd>↑</kbd><kbd>↓</kbd> cycle · <kbd>Esc</kbd> dismiss
-        </span>
-      </footer>
-    </section>
-
-    <section class="access-grid">
-      <article class="info-card">
-        <h3>1. Chrome Extension Install</h3>
-        <ol>
-          <li>Click <strong>Download Extension (.zip)</strong> above and unzip it.</li>
-          <li>Open <code>chrome://extensions</code> and enable <strong>Developer mode</strong>.</li>
-          <li>Click <strong>Load unpacked</strong> and select the unzipped folder (already pre-configured for <code id="api-origin"></code>).</li>
-          <li>Visit any site, click the extension icon → <strong>Enable on site</strong>, and start typing.</li>
-        </ol>
-      </article>
-
-      <article class="info-card">
-        <h3>2. Public API Quickstart</h3>
-        <pre id="curl-example"></pre>
-        <div class="api-test-row">
-          <button type="button" class="btn-secondary" id="try-api-btn">Test /suggest</button>
-          <span class="muted-note" id="api-sample">Click to query live endpoint</span>
+    <div class="workspace">
+      <section class="pad-column" aria-label="Live writing pad">
+        <div class="controls-bar">
+          <label class="ctrl" for="ctrl-topic">
+            <span>Topic</span>
+            <select id="ctrl-topic">
+              <option value="general">General</option>
+              <option value="technology">Technology</option>
+              <option value="food">Food</option>
+              <option value="phrase">Phrase</option>
+            </select>
+          </label>
+          <label class="ctrl" for="ctrl-formality">
+            <span>Formality</span>
+            <select id="ctrl-formality">
+              <option value="formal">Formal</option>
+              <option value="informal">Informal</option>
+            </select>
+          </label>
+          <label class="ctrl" for="ctrl-scope">
+            <span>Scope</span>
+            <select id="ctrl-scope">
+              <option value="include-next">Current + next</option>
+              <option value="current-only">Current word only</option>
+            </select>
+          </label>
+          <label class="ctrl" for="ctrl-presentation">
+            <span>Mode</span>
+            <select id="ctrl-presentation">
+              <option value="popup">Popup</option>
+              <option value="ghost">Ghost text</option>
+            </select>
+          </label>
+          <label class="ctrl ctrl-check" for="debug-toggle">
+            <input type="checkbox" id="debug-toggle" />
+            <span>Debug details</span>
+          </label>
         </div>
-      </article>
-    </section>
-  </main>
+
+        <div class="editor-shell">
+          <label class="sr-only" for="editor">Document text</label>
+          <textarea id="editor" rows="12" spellcheck="false" autocomplete="off"
+            placeholder="Start typing here. Try “app” or “the history of”."></textarea>
+          <footer class="editor-footer">
+            <span id="word-count">0 words</span>
+            <span class="shortcuts"><kbd>Tab</kbd> accept <kbd>↑</kbd><kbd>↓</kbd> cycle <kbd>Esc</kbd> dismiss</span>
+          </footer>
+        </div>
+      </section>
+
+      <aside class="rail">
+        <section class="rail-block">
+          <h2>Install the extension</h2>
+          <ol class="steps">
+            <li>Download the zip above and unzip it.</li>
+            <li>Open <code>chrome://extensions</code> and switch on Developer mode.</li>
+            <li>Select <strong>Load unpacked</strong>, then choose the unzipped folder.</li>
+            <li>On any website, open the extension and select <strong>Enable on site</strong>.</li>
+          </ol>
+        </section>
+
+        <section class="rail-block">
+          <h2>Use the API</h2>
+          <p class="rail-note">One GET request returns ranked suggestions. The first request after idle can take about a minute.</p>
+          <pre id="curl-example">curl "/suggest?q=app&amp;k=3"</pre>
+          <div class="api-test-row">
+            <button type="button" class="btn btn-small" id="try-api-btn">Send a test request</button>
+            <span class="api-sample" id="api-sample" aria-live="polite">No request sent yet</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="page-foot">
+      <span>Typed text stays on your device unless you point the extension at a remote API.</span>
+      <span>Sources and licenses are listed in NOTICE.md</span>
+    </footer>
+  </div>
   <script src="./editor.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-"""Local and deployable FastAPI service for the autocomplete writing assistant."""
+"""Local and deployable FastAPI service for WriteAhead."""
 
 from __future__ import annotations
 
@@ -200,7 +200,7 @@ def create_app(
     else:
         allowed_hosts = ["127.0.0.1", "localhost", "[::1]", "testserver"]
 
-    app = FastAPI(title="Autocomplete Writing Assistant", version="2.0.0")
+    app = FastAPI(title="WriteAhead", version="2.0.0")
     if "*" not in allowed_hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 

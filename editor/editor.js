@@ -4,15 +4,18 @@
   const healthDot = document.getElementById("health-dot");
   const enginePill = document.getElementById("engine-pill");
   const extPill = document.getElementById("ext-pill");
-  const profilePill = document.getElementById("profile-pill");
+  const retryBtn = document.getElementById("retry-btn");
   const debugToggle = document.getElementById("debug-toggle");
-  const apiOrigin = document.getElementById("api-origin");
   const curlExample = document.getElementById("curl-example");
   const tryApiBtn = document.getElementById("try-api-btn");
   const apiSample = document.getElementById("api-sample");
   const downloadExtBtn = document.getElementById("download-ext-btn");
   const apiDocsBtn = document.getElementById("api-docs-btn");
   const CONTROL_IDS = ["topic", "formality", "scope", "presentation"];
+
+  const RETRY_MS = 4000;
+  const CHECK_TIMEOUT_MS = 15000;
+  const WAKE_WINDOW_MS = 180000;
 
   function resolveApiBase() {
     const params = new URLSearchParams(window.location.search);
@@ -36,9 +39,6 @@
   const apiBase = resolveApiBase();
   globalThis.AA_API_BASE = apiBase;
 
-  if (apiOrigin) {
-    apiOrigin.textContent = apiBase;
-  }
   if (curlExample) {
     curlExample.textContent = `curl "${apiBase}/suggest?q=app&k=3"`;
   }
@@ -50,17 +50,20 @@
   }
   if (tryApiBtn) {
     tryApiBtn.addEventListener("click", async () => {
-      apiSample.textContent = apiBase !== window.location.origin ? "Querying API (waking if idle)…" : "Querying…";
+      apiSample.textContent = apiBase !== window.location.origin
+        ? "Waking the engine, please wait…"
+        : "Sending…";
       try {
         const res = await fetch(`${apiBase}/suggest?q=app&k=3`);
         if (!res.ok) {
-          apiSample.textContent = `HTTP ${res.status}`;
+          apiSample.textContent = `Request failed (HTTP ${res.status})`;
           return;
         }
         const data = await res.json();
-        apiSample.textContent = (data.suggestions || []).map((s) => s.text).join(", ");
+        const words = (data.suggestions || []).map((s) => s.text);
+        apiSample.textContent = words.length ? words.join(", ") : "No suggestions returned";
       } catch {
-        apiSample.textContent = "Request failed";
+        apiSample.textContent = "Request failed. Check your connection and try again.";
       }
     });
   }
@@ -73,12 +76,19 @@
   };
   let isPublicReadOnly = false;
   let userChangedControls = false;
+  let wakeDeadline = 0;
   let wakeTimer = null;
-  let wakeAttempts = 0;
+  let checkInFlight = null;
 
   function updateWordCount() {
     const tokens = editor.value.trim().split(/\s+/).filter(Boolean);
     wordCount.textContent = `${tokens.length} ${tokens.length === 1 ? "word" : "words"}`;
+  }
+
+  function setEngineStatus(text, state) {
+    enginePill.textContent = text;
+    enginePill.classList.toggle("ready", state === "ready");
+    healthDot.classList.toggle("ok", state === "ready");
   }
 
   function applySettingsToControls(settings) {
@@ -89,56 +99,78 @@
         el.value = localSettings[id];
       }
     }
-    profilePill.textContent = `${localSettings.topic} · ${localSettings.formality} · ${localSettings.scope} · ${localSettings.presentation}`;
   }
 
-  function scheduleWakeRetry() {
-    if (wakeTimer || wakeAttempts >= 12) {
-      return;
-    }
-    wakeAttempts += 1;
-    wakeTimer = setTimeout(() => {
-      wakeTimer = null;
-      refreshStatus();
-    }, 4000);
-  }
-
-  async function refreshStatus(event) {
-    if (event?.detail?.settings) {
-      applySettingsToControls(event.detail.settings);
-      return;
-    }
+  async function runStatusCheck() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
     try {
-      const healthRes = await fetch(`${apiBase}/health`);
+      const healthRes = await fetch(`${apiBase}/health`, { signal: controller.signal });
       if (!healthRes.ok) {
         throw new Error(`health ${healthRes.status}`);
       }
       const health = await healthRes.json();
       isPublicReadOnly = health.mode === "public" && !health.auth_required;
-      wakeAttempts = 0;
-      healthDot.classList.add("ok");
-      if (enginePill) {
-        enginePill.textContent = "Engine: ready";
-        enginePill.classList.add("ready");
+      wakeDeadline = 0;
+      if (wakeTimer) {
+        clearTimeout(wakeTimer);
+        wakeTimer = null;
       }
-      const settingsRes = await fetch(`${apiBase}/settings`);
+      retryBtn.hidden = true;
+      setEngineStatus("Ready", "ready");
+
+      const settingsRes = await fetch(`${apiBase}/settings`, { signal: controller.signal });
       if (settingsRes.ok && !userChangedControls) {
         applySettingsToControls(await settingsRes.json());
       }
     } catch {
-      healthDot.classList.remove("ok");
-      if (enginePill) {
-        const waking = apiBase !== window.location.origin;
-        enginePill.textContent = waking ? "Engine: waking up…" : "Engine: connecting…";
-        enginePill.classList.remove("ready");
-      }
+      const waking = apiBase !== window.location.origin;
+      setEngineStatus(waking ? "Waking the engine…" : "Connecting…", waking ? "waking" : "down");
       scheduleWakeRetry();
+    } finally {
+      clearTimeout(timeout);
+      checkInFlight = null;
     }
-
-    const extActive = document.documentElement.dataset.autocompleteExt === "1";
-    extPill.textContent = extActive ? "Extension: active" : "Built-in UI: active";
-    extPill.classList.toggle("ready", extActive || document.documentElement.dataset.autocompleteBound === "1");
   }
+
+  function scheduleWakeRetry() {
+    if (wakeTimer) {
+      return;
+    }
+    const now = Date.now();
+    if (!wakeDeadline) {
+      wakeDeadline = now + WAKE_WINDOW_MS;
+    }
+    if (now >= wakeDeadline) {
+      setEngineStatus("Engine unavailable", "down");
+      retryBtn.hidden = false;
+      return;
+    }
+    const delay = Math.min(RETRY_MS, wakeDeadline - now);
+    wakeTimer = setTimeout(() => {
+      wakeTimer = null;
+      refreshStatus();
+    }, delay);
+  }
+
+  function refreshStatus(event) {
+    if (event?.detail?.settings) {
+      applySettingsToControls(event.detail.settings);
+      return;
+    }
+    const extActive = document.documentElement.dataset.autocompleteExt === "1";
+    extPill.textContent = extActive ? "Extension active" : "Built-in UI";
+    if (!checkInFlight) {
+      checkInFlight = runStatusCheck();
+    }
+  }
+
+  retryBtn.addEventListener("click", () => {
+    wakeDeadline = 0;
+    retryBtn.hidden = true;
+    setEngineStatus("Connecting…", "waking");
+    refreshStatus();
+  });
 
   async function saveFromPageControls() {
     userChangedControls = true;
@@ -158,7 +190,7 @@
           nextSettings = await res.json();
         }
       } catch {
-        // Keep local control selection in public read-only or offline mode.
+        // Keep the local control selection in public read-only or offline mode.
       }
     }
     applySettingsToControls(nextSettings);

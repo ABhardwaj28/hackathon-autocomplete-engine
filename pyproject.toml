@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hackathon-autocomplete-assistant"
 version = "1.0.0"
-description = "Offline trie + n-gram autocomplete writing assistant with local FastAPI service and Chrome MV3 extension."
+description = "WriteAhead — offline trie + n-gram autocomplete writing assistant with local FastAPI service and Chrome MV3 extension."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

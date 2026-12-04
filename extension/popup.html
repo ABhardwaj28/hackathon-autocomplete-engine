@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Writing Assistant Controls</title>
+  <title>WriteAhead Controls</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
   <main class="panel">
     <header class="head">
-      <h1>Writing Assistant</h1>
+      <h1>WriteAhead</h1>
       <span id="conn" class="badge">Connecting…</span>
     </header>
 
@@ -41,22 +41,22 @@
       <label class="field">
         <span>Scope</span>
         <select id="scope" name="scope">
-          <option value="include-next">Current + Next Word(s)</option>
-          <option value="current-only">Current Word Only</option>
+          <option value="include-next">Current + next</option>
+          <option value="current-only">Current word only</option>
         </select>
       </label>
 
       <label class="field">
         <span>Presentation</span>
         <select id="presentation" name="presentation">
-          <option value="popup">Popup Menu</option>
-          <option value="ghost">Inline Ghost Text</option>
+          <option value="popup">Popup</option>
+          <option value="ghost">Ghost text</option>
         </select>
       </label>
 
       <label class="toggle">
         <input type="checkbox" id="debug" name="debug" />
-        <span>Show debug confidence &amp; source</span>
+        <span>Show debug details</span>
       </label>
 
       <div class="section">
@@ -71,13 +71,13 @@
       </div>
 
       <details class="advanced">
-        <summary>API Endpoint</summary>
+        <summary>API endpoint</summary>
         <label class="field">
           <span>Server URL</span>
           <input type="url" id="api-url" placeholder="http://127.0.0.1:8765" />
         </label>
         <label class="field">
-          <span>API Key (optional)</span>
+          <span>API key</span>
           <input type="password" id="api-key" placeholder="Optional X-API-Key" />
         </label>
         <button type="button" id="save-endpoint" class="btn-small">Apply endpoint</button>
@@ -85,7 +85,7 @@
     </form>
 
     <footer class="foot">
-      <a id="open-editor" href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">Open Demo Editor</a>
+      <a id="open-editor" href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">Open writing pad</a>
       <span id="saved-msg" aria-live="polite"></span>
     </footer>
   </main>

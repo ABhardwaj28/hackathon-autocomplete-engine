@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic data build for the V1 writing assistant.
+"""Deterministic data build for WriteAhead.
 
 Build-time network access is allowed. The shipped product only reads the
 generated files under data/ and never contacts the network.

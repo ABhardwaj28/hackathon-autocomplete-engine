@@ -1,8 +1,8 @@
-# Product Spec — Autocomplete Writing Assistant
+# Product Spec — WriteAhead
 
 ## What it is
 
-A writing assistant for a normal person typing a normal document. It helps finish the word currently being typed and, optionally, the next word(s). It runs as a **Chrome MV3 extension** backed by a **Python FastAPI service** (local `127.0.0.1` by default, or self-hosted via Docker/cloud).
+WriteAhead is a writing assistant for a normal person typing a normal document. It helps finish the word currently being typed and, optionally, the next word(s). It runs as a **Chrome MV3 extension** backed by a **Python FastAPI service** (local `127.0.0.1` by default, or self-hosted via Docker/cloud).
 
 Local mode is **fully offline after install** with **no model download**. When configured with a remote API URL, user-consented personalization remains strictly local in browser storage.
 

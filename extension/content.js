@@ -20,6 +20,8 @@
   };
 
   const DEFAULT_API_BASE = globalThis.AA_DEFAULT_API || "http://127.0.0.1:8765";
+  const PAGES_PAD_ORIGIN = "https://abhardwaj28.github.io";
+  const PAGES_PAD_API = "https://autocomplete-writing-assistant.onrender.com";
   const DEBOUNCE_MS = 35;
   const EXCLUDED_TYPES = new Set([
     "password", "hidden", "number", "tel", "url", "date", "time",
@@ -56,8 +58,13 @@
     window.location.origin === "http://localhost:8765" ||
     window.location.origin === DEFAULT_API_BASE;
 
+  const isPagesPad = window.location.origin === PAGES_PAD_ORIGIN;
   let apiBase = hasExtension
-    ? (isBuiltinPad ? window.location.origin : DEFAULT_API_BASE)
+    ? (isBuiltinPad
+      ? window.location.origin
+      : isPagesPad
+        ? (globalThis.AA_API_BASE || PAGES_PAD_API)
+        : DEFAULT_API_BASE)
     : (globalThis.AA_API_BASE || window.location.origin);
   let apiKey = "";
   let settings = {

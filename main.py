@@ -1,4 +1,4 @@
-"""Command-line interface for the autocomplete engine."""
+"""Command-line interface for the WriteAhead autocomplete engine."""
 
 from __future__ import annotations
 

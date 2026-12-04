@@ -1,6 +1,6 @@
-# Autocomplete Writing Assistant (V2)
+# WriteAhead (V2)
 
-A writing assistant backed by a deterministic trie word index, statistical
+WriteAhead is an autocomplete writing assistant backed by a deterministic trie word index, statistical
 n-gram and phrase continuations, a FastAPI service, and a Chrome Manifest V3
 extension with consent-based local personalization and optional universal site
 support.
