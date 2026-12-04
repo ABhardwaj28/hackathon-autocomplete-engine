@@ -79,15 +79,15 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding-bottom: 7px;
+  gap: 4px;
+  padding-bottom: 5px;
   border-bottom: 2px solid var(--ink);
   text-align: center;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1.3rem;
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.045em;
@@ -141,7 +141,7 @@ h1::before {
   display: grid;
   justify-items: center;
   gap: 4px;
-  padding: 4px 12px;
+  padding: 3px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
@@ -171,7 +171,7 @@ input[type="password"] {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
   cursor: pointer;
@@ -188,13 +188,13 @@ input[type="password"] {
   display: grid;
   justify-items: center;
   gap: 4px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
 
 .section.top-site {
-  padding: 7px 12px;
+  padding: 5px 12px;
 }
 
 .section .toggle {
@@ -279,14 +279,14 @@ input[type="password"] {
 }
 
 .advanced {
-  padding: 9px 12px;
+  padding: 6px 12px;
   text-align: center;
 }
 
 .advanced-body {
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .advanced summary {
@@ -303,6 +303,13 @@ input[type="password"] {
 
 .advanced .btn-small {
   justify-self: center;
+}
+
+.smart-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .foot {

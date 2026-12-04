@@ -92,6 +92,21 @@
         </div>
       </div>
 
+      <details class="advanced smart-section">
+        <summary>Smart mode</summary>
+        <div class="advanced-body">
+          <label class="toggle plain">
+            <input type="checkbox" id="smart-enabled" />
+            <span>Use a local language model</span>
+          </label>
+          <p class="smart-note">Downloads about 300 MB once from a public CDN, then runs on this device. Typed text is never uploaded.</p>
+          <div class="row">
+            <span id="smart-status" class="muted">Off</span>
+            <button type="button" id="smart-remove" class="btn-link">Remove model</button>
+          </div>
+        </div>
+      </details>
+
       <details class="advanced">
         <summary>API endpoint</summary>
         <div class="advanced-body">

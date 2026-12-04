@@ -116,7 +116,11 @@ global.Event = class { constructor(type, opts) { this.type = type; this.opts = o
 global.AbortController = class { constructor() { this.signal = {}; } abort() {} };
 
 const seenDebugFlags = [];
+const smartCalls = [];
 async function mockFetch(url) {
+  if (url.includes("/smart-")) {
+    smartCalls.push(url);
+  }
   if (url.endsWith("/settings")) {
     return {
       ok: true,
@@ -227,6 +231,7 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
 
   for (const fn of docListeners.focusin || []) fn({ target: richDiv });
   assert.strictEqual(richDiv.dataset.aaListening, "1");
+  assert.strictEqual(smartCalls.length, 0);
 })();
 """
 

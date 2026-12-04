@@ -38,6 +38,9 @@ const saveEndpointBtn = document.getElementById("save-endpoint");
 const openEditorLink = document.getElementById("open-editor");
 const acceptKeySelect = document.getElementById("accept-key");
 const siteAcceptBox = document.getElementById("accept-site-only");
+const smartBox = document.getElementById("smart-enabled");
+const smartStatus = document.getElementById("smart-status");
+const smartRemoveBtn = document.getElementById("smart-remove");
 
 let currentApiBase = DEFAULT_API;
 let currentApiKey = "";
@@ -87,6 +90,25 @@ function flashSaved(msg) {
 function renderPersonalStats(model) {
   const count = Object.keys(model?.words || {}).length;
   personalStats.textContent = `${count} ${count === 1 ? "word" : "words"} learned`;
+}
+
+async function refreshSmartStatus() {
+  try {
+    const res = await fetch(`${currentApiBase}/smart-status`, { headers: apiHeaders() });
+    const data = res.ok ? await res.json() : null;
+    if (!data) {
+      throw new Error("unavailable");
+    }
+    smartStatus.textContent = data.available
+      ? "Server model ready"
+      : data.configured
+        ? "Model path set, runtime not installed"
+        : smartBox.checked
+          ? "Waiting for browser model"
+          : "Off";
+  } catch {
+    smartStatus.textContent = smartBox.checked ? "Not available offline" : "Off";
+  }
 }
 
 async function refreshConnection() {
@@ -153,6 +175,7 @@ async function init() {
     apiKey: "",
     acceptKey: "tab",
     acceptKeyBySite: {},
+    smartMode: false,
     personalModel: Personalizer.createModel(false),
   });
   debugBox.checked = Boolean(stored.debug);
@@ -163,7 +186,8 @@ async function init() {
   personalBox.checked = Boolean(stored.personalModel?.enabled);
   renderPersonalStats(stored.personalModel);
 
-  await Promise.all([refreshConnection(), refreshSiteButton()]);
+  smartBox.checked = Boolean(stored.smartMode);
+  await Promise.all([refreshConnection(), refreshSiteButton(), refreshSmartStatus()]);
   acceptKey = stored.acceptKey || "tab";
   acceptKeyBySite = stored.acceptKeyBySite || {};
   acceptKeySelect.value = (activeOriginPattern && acceptKeyBySite[activeOriginPattern]) || acceptKey;
@@ -202,9 +226,11 @@ async function saveSettings() {
       debug,
       acceptKey,
       acceptKeyBySite,
+      smartMode: smartBox.checked,
       personalModel,
       updatedAt: Date.now(),
     });
+    refreshSmartStatus();
     flashSaved("Saved");
   } catch {
     await chrome.storage.local.set({
@@ -212,9 +238,11 @@ async function saveSettings() {
       debug,
       acceptKey,
       acceptKeyBySite,
+      smartMode: smartBox.checked,
       personalModel,
       updatedAt: Date.now(),
     });
+    refreshSmartStatus();
     flashSaved("Saved locally");
   }
 }
@@ -292,5 +320,12 @@ debugBox.addEventListener("change", saveSettings);
 personalBox.addEventListener("change", saveSettings);
 acceptKeySelect.addEventListener("change", saveSettings);
 siteAcceptBox.addEventListener("change", saveSettings);
+smartBox.addEventListener("change", saveSettings);
+smartRemoveBtn.addEventListener("click", async () => {
+  smartBox.checked = false;
+  await chrome.storage.local.set({ smartMode: false, updatedAt: Date.now() });
+  refreshSmartStatus();
+  flashSaved("Smart model removed");
+});
 
 init();

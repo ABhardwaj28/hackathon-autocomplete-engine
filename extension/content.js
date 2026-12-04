@@ -89,6 +89,7 @@
   let suppressNextSuggest = false;
   let acceptKey = "tab";
   let acceptKeyBySite = {};
+  let smartMode = false;
   const SITE_PATTERN = `${window.location.origin}/*`;
   const lastLearnedByEl = new WeakMap();
 
@@ -602,6 +603,7 @@
           apiKey: "",
           acceptKey: "tab",
           acceptKeyBySite: {},
+          smartMode: false,
           personalModel: PERSONALIZER.createModel(false),
         });
         apiBase = stored.apiBase || DEFAULT_API_BASE;
@@ -609,6 +611,7 @@
         debugMode = Boolean(stored.debug);
         acceptKey = stored.acceptKey || "tab";
         acceptKeyBySite = stored.acceptKeyBySite || {};
+        smartMode = Boolean(stored.smartMode);
         resolveAcceptKey();
         personalModel = stored.personalModel || PERSONALIZER.createModel(false);
       } else {
@@ -660,6 +663,9 @@
       if (changes.acceptKey || changes.acceptKeyBySite) {
         resolveAcceptKey();
       }
+      if (changes.smartMode) {
+        smartMode = Boolean(changes.smartMode.newValue);
+      }
       window.dispatchEvent(new Event("aa-settings-updated"));
       if (changes.apiBase || changes.apiKey) {
         loadSettings().then(() => {
@@ -691,6 +697,9 @@
     }
     if (typeof detail.debug === "boolean") {
       debugMode = detail.debug;
+    }
+    if (typeof detail.smartMode === "boolean") {
+      smartMode = detail.smartMode;
     }
     if (activeTarget && document.activeElement === activeTarget) {
       scheduleSuggest();

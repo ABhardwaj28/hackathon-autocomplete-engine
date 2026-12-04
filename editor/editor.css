@@ -298,6 +298,11 @@ h1 {
   accent-color: var(--accent);
 }
 
+.smart-inline {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .editor-shell {
   border: 2px solid var(--ink);
   background: var(--panel);

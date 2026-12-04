@@ -6,6 +6,8 @@
   const extPill = document.getElementById("ext-pill");
   const retryBtn = document.getElementById("retry-btn");
   const debugToggle = document.getElementById("debug-toggle");
+  const smartToggle = document.getElementById("smart-toggle");
+  const smartStatus = document.getElementById("smart-status");
   const curlExample = document.getElementById("curl-example");
   const tryApiBtn = document.getElementById("try-api-btn");
   const apiSample = document.getElementById("api-sample");
@@ -61,6 +63,44 @@
 
   const apiBase = resolveApiBase();
   globalThis.AA_API_BASE = apiBase;
+
+  if (smartToggle) {
+    let storedSmart = false;
+    try {
+      storedSmart = localStorage.getItem("aa-smart") === "1";
+    } catch {
+      // Storage can be unavailable in strict contexts; keep the default off.
+    }
+    smartToggle.checked = storedSmart;
+    smartToggle.addEventListener("change", () => {
+      try {
+        localStorage.setItem("aa-smart", smartToggle.checked ? "1" : "0");
+      } catch {
+        // Keep the preference for this page session only.
+      }
+      smartStatus.textContent = smartToggle.checked ? "Waiting for model" : "Off";
+      window.dispatchEvent(new CustomEvent("aa-settings-updated", {
+        detail: { smartMode: smartToggle.checked },
+      }));
+    });
+  }
+
+  async function refreshSmartStatus() {
+    try {
+      const res = await fetch(`${apiBase}/smart-status`);
+      const data = res.ok ? await res.json() : null;
+      if (!data) {
+        throw new Error("unavailable");
+      }
+      smartStatus.textContent = data.available
+        ? "Server model ready"
+        : smartToggle?.checked
+          ? "Waiting for browser model"
+          : "Off";
+    } catch {
+      smartStatus.textContent = smartToggle?.checked ? "Not available offline" : "Off";
+    }
+  }
 
   if (curlExample) {
     curlExample.textContent = `curl "${apiBase}/suggest?q=app&k=3"`;
@@ -258,5 +298,6 @@
 
   updateWordCount();
   refreshStatus();
+  refreshSmartStatus();
   setTimeout(mountBuiltInAssistantIfNeeded, 150);
 })();
