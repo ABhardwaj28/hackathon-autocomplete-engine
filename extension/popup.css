@@ -7,7 +7,43 @@
   --line: #b9c6d0;
   --accent: #1f4fd8;
   --ok: #0c7a63;
+  --on-accent: #ffffff;
   --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --shadow-gradient:
+    -4px 0 14px -8px rgba(31, 79, 216, 0.35),
+    4px 0 14px -8px rgba(12, 122, 99, 0.3),
+    0 -4px 14px -8px rgba(31, 79, 216, 0.25),
+    0 6px 16px -8px rgba(20, 40, 59, 0.35);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1823;
+  --panel: #172432;
+  --ink: #e6edf4;
+  --muted: #8fa3b5;
+  --line: #33475b;
+  --accent: #76a2ff;
+  --ok: #4fd1a5;
+  --on-accent: #0f1823;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1823;
+    --panel: #172432;
+    --ink: #e6edf4;
+    --muted: #8fa3b5;
+    --line: #33475b;
+    --accent: #76a2ff;
+    --ok: #4fd1a5;
+    --on-accent: #0f1823;
+  }
 }
 
 * {
@@ -34,6 +70,7 @@ body {
 .panel {
   width: 352px;
   margin: auto;
+  box-shadow: var(--shadow-gradient);
 }
 
 .head {
@@ -78,6 +115,18 @@ h1::before {
 .badge.ok {
   border-color: var(--ok);
   color: var(--ok);
+}
+
+.theme-field {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.theme-field select {
+  max-width: 120px;
 }
 
 #controls {
@@ -188,7 +237,7 @@ input[type="password"] {
 .btn-small.active {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .btn-link {
@@ -204,11 +253,14 @@ input[type="password"] {
 }
 
 .advanced {
+  padding: 9px 12px;
+  text-align: center;
+}
+
+.advanced-body {
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  text-align: center;
 }
 
 .advanced summary {
@@ -224,7 +276,7 @@ input[type="password"] {
 }
 
 .advanced .btn-small {
-  justify-self: start;
+  justify-self: center;
 }
 
 .foot {

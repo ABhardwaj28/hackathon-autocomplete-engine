@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <title>WriteAhead Controls</title>
+  <script>
+    try {
+      var theme = localStorage.getItem("aa-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -10,14 +16,20 @@
     <header class="head">
       <h1>WriteAhead</h1>
       <span id="conn" class="badge">Connecting…</span>
+      <label class="theme-field">
+        <span>Theme</span>
+        <select id="theme-select">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
     </header>
 
     <form id="controls">
       <div class="section top-site">
-        <div class="row">
-          <span id="site-label" class="muted">This site</span>
-          <button type="button" id="toggle-site" class="btn-small">Enable on site</button>
-        </div>
+        <span id="site-label" class="muted">This site</span>
+        <button type="button" id="toggle-site" class="btn-small">Enable on site</button>
       </div>
 
       <label class="field">
@@ -72,15 +84,17 @@
 
       <details class="advanced">
         <summary>API endpoint</summary>
-        <label class="field">
-          <span>Server URL</span>
-          <input type="url" id="api-url" placeholder="http://127.0.0.1:8765" />
-        </label>
-        <label class="field">
-          <span>API key</span>
-          <input type="password" id="api-key" placeholder="Optional X-API-Key" />
-        </label>
-        <button type="button" id="save-endpoint" class="btn-small">Apply endpoint</button>
+        <div class="advanced-body">
+          <label class="field">
+            <span>Server URL</span>
+            <input type="url" id="api-url" placeholder="http://127.0.0.1:8765" />
+          </label>
+          <label class="field">
+            <span>API key</span>
+            <input type="password" id="api-key" placeholder="Optional X-API-Key" />
+          </label>
+          <button type="button" id="save-endpoint" class="btn-small">Apply endpoint</button>
+        </div>
       </details>
     </form>
 

@@ -6,6 +6,12 @@
   <title>WriteAhead — Autocomplete Writing Assistant</title>
   <meta name="description" content="WriteAhead is an autocomplete writing assistant. Finish the word you are typing, on this page or on any website, with no model download." />
   <meta name="aa-remote-api" content="https://autocomplete-writing-assistant.onrender.com" />
+  <script>
+    try {
+      var theme = localStorage.getItem("aa-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="./editor.css" />
 </head>
 <body class="aa-page">
@@ -30,6 +36,14 @@
         <div class="status-cell">
           <span class="status-label">Assistant</span>
           <span class="status-line" id="ext-pill">Checking…</span>
+        </div>
+        <div class="status-cell">
+          <label class="status-label" for="theme-select">Theme</label>
+          <select id="theme-select">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
         </div>
       </div>
     </header>

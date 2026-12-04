@@ -13,6 +13,29 @@
   const apiDocsBtn = document.getElementById("api-docs-btn");
   const CONTROL_IDS = ["topic", "formality", "scope", "presentation"];
 
+  const themeSelect = document.getElementById("theme-select");
+  if (themeSelect) {
+    let storedTheme = "system";
+    try {
+      storedTheme = localStorage.getItem("aa-theme") || "system";
+    } catch {
+      // Storage can be unavailable in strict contexts; keep system default.
+    }
+    themeSelect.value = storedTheme;
+    themeSelect.addEventListener("change", () => {
+      try {
+        localStorage.setItem("aa-theme", themeSelect.value);
+      } catch {
+        // Keep the preference for this page session only.
+      }
+      if (themeSelect.value === "system") {
+        delete document.documentElement.dataset.theme;
+      } else {
+        document.documentElement.dataset.theme = themeSelect.value;
+      }
+    });
+  }
+
   const RETRY_MS = 4000;
   const CHECK_TIMEOUT_MS = 15000;
   const WAKE_WINDOW_MS = 180000;

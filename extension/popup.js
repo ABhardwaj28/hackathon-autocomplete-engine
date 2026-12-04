@@ -1,6 +1,29 @@
 const DEFAULT_API = globalThis.AA_DEFAULT_API || "http://127.0.0.1:8765";
 const FIELDS = ["topic", "formality", "scope", "presentation"];
 
+const themeSelect = document.getElementById("theme-select");
+if (themeSelect) {
+  let storedTheme = "system";
+  try {
+    storedTheme = localStorage.getItem("aa-theme") || "system";
+  } catch {
+    // Keep the system default when storage is unavailable.
+  }
+  themeSelect.value = storedTheme;
+  themeSelect.addEventListener("change", () => {
+    try {
+      localStorage.setItem("aa-theme", themeSelect.value);
+    } catch {
+      // Keep the preference for this popup session only.
+    }
+    if (themeSelect.value === "system") {
+      delete document.documentElement.dataset.theme;
+    } else {
+      document.documentElement.dataset.theme = themeSelect.value;
+    }
+  });
+}
+
 const connBadge = document.getElementById("conn");
 const savedMsg = document.getElementById("saved-msg");
 const debugBox = document.getElementById("debug");
