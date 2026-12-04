@@ -46,6 +46,11 @@ The assistant answers two different questions:
   A multi-word continuation is only promoted when count ≥ 50 and
   count/context ≥ 0.30.
 
+`NgramContinuation.rank_prefix()` adds context to the current-word path: when a
+prefix and previous text are both present, n-gram counts conditioned on those
+previous words dominate the ranking, global frequency is a small fallback, and
+debug labels the result `context:ngram:N`.
+
 `WritingAssistant.suggest()` chooses between them: a non-empty `prefix` means
 current word; otherwise it runs the continuation path unless scope is
 `current-only`.

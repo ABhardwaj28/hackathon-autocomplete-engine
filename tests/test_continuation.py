@@ -176,6 +176,28 @@ class ContinuationTests(unittest.TestCase):
         result = NgramContinuation(profile).suggest("let")
         self.assertEqual(result.suggestions[0].continuation, "w1 w2 w3 w4 w5")
 
+    def test_prefix_ranking_uses_context(self) -> None:
+        self.make_profile(
+            ["1\tart\t100", "1\tapple\t10", "2\tthe art\t100", "2\tthe apple\t10"],
+            [],
+        )
+        trie = TrieIndex([("apple", 0.9), ("art", 0.1)], k=5)
+        assistant = WritingAssistant(trie, ProfileRegistry(self.data))
+
+        plain = assistant.suggest(prefix="a", debug=True)
+        self.assertEqual([s.text for s in plain.suggestions], ["apple", "art"])
+        self.assertEqual(plain.suggestions[0].source, "trie")
+
+        contextual = assistant.suggest(prefix="a", context="the", debug=True)
+        self.assertEqual([s.text for s in contextual.suggestions], ["art", "apple"])
+        self.assertEqual(contextual.suggestions[0].source, "context:ngram:2")
+        self.assertAlmostEqual(contextual.suggestions[0].confidence, 100 / 110)
+
+        current_only = assistant.suggest(
+            prefix="a", context="the", scope="current-only", debug=True
+        )
+        self.assertEqual(current_only.suggestions[0].text, "apple")
+
     def test_writing_assistant_controls(self) -> None:
         self.make_profile(["2\tthe cat\t100"], ["the cat sat\t100\t3"])
         trie = TrieIndex([("apple", 0.9), ("apply", 0.5)], k=5)

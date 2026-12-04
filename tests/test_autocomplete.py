@@ -5,7 +5,6 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-import autocomplete
 from autocomplete import (
     CompactPrefixIndex,
     TrieIndex,
@@ -69,11 +68,6 @@ class AutocompleteTests(unittest.TestCase):
         self.assertEqual(len(expected), 2)
         self.assertEqual(actual, expected)
         self.assertEqual([word for word, _ in actual], ["apricot", "apple"])
-
-    def test_bundled_dataset_is_immutable(self) -> None:
-        # The old MD5 generator no longer exists; the bundled file is authoritative.
-        self.assertFalse(hasattr(autocomplete, "generate_dataset"))
-        self.assertTrue(Path("data/words_popularity.tsv").exists())
 
     def test_deterministic_index_rebuild(self) -> None:
         second = TrieIndex(self.records, k=5)

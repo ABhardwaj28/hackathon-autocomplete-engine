@@ -81,6 +81,11 @@ Users unzip it, load it via `chrome://extensions` → **Developer mode** → **L
 Multi-word continuations (`2–5` words) in `general`/`technology`/`food` promote
 only when corpus support is `>= 50` and `phrase_count / context_count >= 0.30`.
 
+When you type part of a word, its ranking uses the words you already typed: the
+n-gram counts conditioned on that context come first, and global word frequency is
+only a small fallback. Debug output labels these suggestions `context:ngram:N`.
+With `scope=current-only`, completion stays purely global-frequency based.
+
 ## CLI, Testing & Linting
 
 ```bash
@@ -94,9 +99,12 @@ node --check editor/editor.js extension/config.js extension/personalizer.js exte
 pytest tests -v
 ```
 
-All tests live in [`tests/`](tests/). The slow byte-identical dataset rebuild check
-has been removed from the default suite; the manifest in `data/generated/manifest.json`
-is still verified by `tests/test_data.py`.
+All tests live in [`tests/`](tests/). Two checks were removed as unnecessary: the
+slow byte-identical dataset rebuild (up to 15 minutes), and the legacy
+`generate_dataset` immutability assertion for the old MD5 generator. The bundled
+data is still verified by the SHA-256 manifest in `data/generated/manifest.json`
+through `tests/test_data.py`. Context-aware ranking is covered by
+`tests/test_continuation.py::test_prefix_ranking_uses_context`.
 
 ## Notices
 

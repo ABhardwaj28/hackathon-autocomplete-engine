@@ -23,6 +23,7 @@ CONTEXT_TOKENS = 12
 MAX_NGRAM_ORDER = 5
 MIN_PHRASE_COUNT = 50
 MIN_PHRASE_RATIO = 0.30
+GLOBAL_SCORE_WEIGHT = 0.02
 
 class Topic(StrEnum):
     GENERAL = "general"
@@ -346,6 +347,53 @@ class NgramContinuation:
             )
         return self._suggest_ngrams(tokens, k)
 
+    def rank_prefix(
+        self,
+        context: str,
+        prefix: str,
+        candidates: list[tuple[str, float]],
+        k: int = 5,
+    ) -> list[ContinuationResult]:
+        """Re-rank current-word candidates using n-gram counts conditioned on the context."""
+        tokens = tokenize(context)[-CONTEXT_TOKENS:]
+        context_scores: dict[str, tuple[float, int]] = {}
+        if tokens:
+            attempted = min(MAX_NGRAM_ORDER, len(tokens) + 1)
+            for order in range(attempted, 0, -1):
+                context_prefix = " ".join(tokens[-(order - 1):]) if order > 1 else ""
+                matches = self.profile.matches_for(order, context_prefix)
+                if not matches:
+                    continue
+                total = sum(count for _, count in matches) or 1
+                discount = 0.5 ** (attempted - order)
+                for word, count in matches:
+                    if not word.startswith(prefix):
+                        continue
+                    score = (count / total) * discount * self.profile.word_boost(word)
+                    previous = context_scores.get(word)
+                    if previous is None or score > previous[0]:
+                        context_scores[word] = (score, order)
+
+        ranked = []
+        for word, global_score in candidates:
+            hit = context_scores.get(word)
+            if hit:
+                ranked.append(ContinuationResult(
+                    word=word,
+                    score=hit[0] + global_score * GLOBAL_SCORE_WEIGHT,
+                    confidence=hit[0],
+                    source=f"context:ngram:{hit[1]}",
+                ))
+            else:
+                ranked.append(ContinuationResult(
+                    word=word,
+                    score=global_score * GLOBAL_SCORE_WEIGHT,
+                    confidence=0.0,
+                    source="trie",
+                ))
+        ranked.sort(key=lambda item: (-item.score, item.word))
+        return ranked[:k]
+
     def _suggest_phrases(self, tokens: list[str], k: int) -> tuple[list[ContinuationResult], float]:
         if not tokens:
             return [], 0.0
@@ -492,6 +540,24 @@ class WritingAssistant:
                 )
                 for word, score in word_res.suggestions
             ]
+            if context.strip() and valid_scope == Scope.INCLUDE_NEXT:
+                profile = self.registry.get(key.topic, key.formality)
+                ranked = NgramContinuation(profile).rank_prefix(
+                    context, prefix, word_res.suggestions, k
+                )
+                items = [
+                    AssistantSuggestion(
+                        text=result.word,
+                        score=result.score if debug else None,
+                        confidence=(
+                            result.confidence
+                            if debug and result.source.startswith("context:")
+                            else None
+                        ),
+                        source=result.source if debug else None,
+                    )
+                    for result in ranked
+                ]
             return AssistantResponse(
                 suggestions=items,
                 scope=valid_scope,
