@@ -1,9 +1,9 @@
 # WriteAhead code map
 
 A guide to what each part of the repository does and where to start reading.
-The runtime modules stay at the repository root on purpose: `Dockerfile`,
-`render.yaml`, and the installers copy those files by path, so moving them would
-break the live deployment. This document is the "sections" view of the repo.
+The runtime modules stay at the repository root on purpose: `render.yaml` and
+the installers copy those files by path, so moving them would break the live
+deployment. This document is the "sections" view of the repo.
 
 ## Read in this order
 
@@ -28,7 +28,7 @@ delivery, or UI.
 | Bundled data | `data/words_popularity.tsv`, `data/generated/*.tsv.gz`, `data/generated/manifest.json` | 370k scored words, formal/informal n-grams, phrases, domain terms, checksums. |
 | Demo / landing page | `editor/index.html`, `editor/editor.css`, `editor/editor.js` | Public page, live writing pad, controls, API quickstart, theme, engine wake retry. |
 | Browser extension | `extension/*` | MV3 extension: control popup, page injection, suggestion UI, local learning. |
-| Deployment | `Dockerfile`, `render.yaml`, `scripts/deploy_hf.sh`, `scripts/package_extension.sh`, `.github/workflows/` | Docker/Render/HF deploys, zip packaging, CI, GitHub Pages. |
+| Deployment | `render.yaml`, `scripts/package_extension.sh`, `.github/workflows/` | Render deploy, zip packaging, CI, GitHub Pages. |
 | Tests | `tests/` | All automated checks in one place. |
 
 ## The two suggestions

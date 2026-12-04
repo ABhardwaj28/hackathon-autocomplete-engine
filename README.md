@@ -24,7 +24,7 @@ GGUF file. See `docs/CODE_MAP.md`.
 New here? Read [`docs/CODE_MAP.md`](docs/CODE_MAP.md). It groups every file by
 purpose and gives a reading order for the core product: data → trie → continuation
 → API → browser UI. The runtime modules stay at the repository root because the
-Docker/Render deployment copies them by path.
+Render deployment copies them by path.
 
 ## Quick Local Run
 
@@ -43,11 +43,11 @@ the Chrome extension when loaded.
 
 ## Public API Deployment & Shareable Extension
 
-### 1. Host the API publicly (Free, No Docker, No Credit Card — Render Python)
+### 1. Host the API publicly (Free, No Credit Card — Render Python)
 
-**Recommended free host: Render Native Python Web Service** (512 MB RAM, no Docker
-and no credit card required; the server uses ~262 MB peak RSS across all 8
-profiles via `CompactPrefixIndex`):
+**Free host: Render Native Python Web Service** (512 MB RAM, no credit card
+required; the server uses ~262 MB peak RSS across all 8 profiles via
+`CompactPrefixIndex`):
 
 1. Sign in at `https://dashboard.render.com` with GitHub.
 2. Click **New → Blueprint** (or **New → Web Service**), select `ABhardwaj28/hackathon-autocomplete-engine`, and click **Apply** ([render.yaml](render.yaml) configures `runtime: python`, `pip install .`, and `uvicorn`).
@@ -57,17 +57,10 @@ profiles via `CompactPrefixIndex`):
 Environment variables:
 
 - `AA_ALLOW_REMOTE=1` — enables remote binding (`0.0.0.0`) and configurable CORS (`AA_CORS_ORIGINS`, default `*`).
-- `AA_PORT` / `PORT` — listening port (defaults to `8765` locally, `7860` in Docker).
+- `AA_PORT` / `PORT` — listening port (defaults to `8765` locally; Render supplies `PORT`).
 - `AA_INDEX_MODE` — `compact` (default in API for ~262 MB RAM) or `trie`.
 - `AA_API_KEY` — optional shared key required via `X-API-Key` on `/suggest` and `/settings`.
-- `AA_RATE_LIMIT_PER_MIN` — optional per-IP limit (default `120` in `render.yaml`/Docker, `0` locally).
-
-For Docker hosts (`Dockerfile` is also included):
-
-```bash
-docker build -t autocomplete-assistant .
-docker run -p 7860:7860 -e AA_API_KEY=your-secret autocomplete-assistant
-```
+- `AA_RATE_LIMIT_PER_MIN` — optional per-IP limit (default `120` in `render.yaml`, `0` locally).
 
 ### 2. Package & share the Chrome extension
 

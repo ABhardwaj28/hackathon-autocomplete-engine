@@ -2,7 +2,7 @@
 
 ## What it is
 
-WriteAhead is a writing assistant for a normal person typing a normal document. It helps finish the word currently being typed and, optionally, the next word(s). It runs as a **Chrome MV3 extension** backed by a **Python FastAPI service** (local `127.0.0.1` by default, or self-hosted via Docker/cloud).
+WriteAhead is a writing assistant for a normal person typing a normal document. It helps finish the word currently being typed and, optionally, the next word(s). It runs as a **Chrome MV3 extension** backed by a **Python FastAPI service** (local `127.0.0.1` by default, or self-hosted via Render).
 
 Local mode is **fully offline after install** with **no model download**. When configured with a remote API URL, user-consented personalization remains strictly local in browser storage.
 
@@ -63,7 +63,7 @@ The Kaggle dataset `zq1200/google-autocomplete-data-for-dataset` is **not** used
 - **Item 1 (On-device personalization):** Opt-in, consent-based local learning stored strictly in browser `chrome.storage.local` (with clear/reset); learned words and transitions are never sent to the server.
 - **Item 2 (Universal site support):** Chrome MV3 extension uses `optional_host_permissions` (`http://*/*`, `https://*/*`) + `activeTab` + `scripting` with per-site user activation; supports `<textarea>`, `<input type="text|search|email">`, and `contenteditable`, while excluding password and sensitive fields.
 - **Item 3 (Phrase mode profile):** `topic` adds `phrase` (`general` | `technology` | `food` | `phrase`) backed by `phrases.tsv.gz`.
-- **Public API / extension distribution:** `server.py` supports env-configured bind host/port, CORS origins, optional `AA_API_KEY`, and rate limiting (keeping `127.0.0.1:8765` as local default), plus `Dockerfile`, `render.yaml`, and extension zip packaging.
+- **Public API / extension distribution:** `server.py` supports env-configured bind host/port, CORS origins, optional `AA_API_KEY`, and rate limiting (keeping `127.0.0.1:8765` as local default), plus `render.yaml` and extension zip packaging.
 - **Excluded:** iPhone and Android keyboard extensions (Item 4) remain future scope.
 
 ### V3 — Approved (Landing Page)

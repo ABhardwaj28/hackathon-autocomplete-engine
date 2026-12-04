@@ -181,15 +181,23 @@
       }
       retryBtn.hidden = true;
       setEngineStatus("Ready", "ready");
+    } catch {
+      const waking = apiBase !== window.location.origin;
+      setEngineStatus(waking ? "Waking the engine…" : "Connecting…", waking ? "waking" : "down");
+      scheduleWakeRetry();
+      clearTimeout(timeout);
+      checkInFlight = null;
+      return;
+    }
 
+    // Settings are optional: a failure here must not undo a successful health check.
+    try {
       const settingsRes = await fetch(`${apiBase}/settings`, { signal: controller.signal });
       if (settingsRes.ok && !userChangedControls) {
         applySettingsToControls(await settingsRes.json());
       }
     } catch {
-      const waking = apiBase !== window.location.origin;
-      setEngineStatus(waking ? "Waking the engine…" : "Connecting…", waking ? "waking" : "down");
-      scheduleWakeRetry();
+      // Keep the current controls; the engine is still ready.
     } finally {
       clearTimeout(timeout);
       checkInFlight = null;
