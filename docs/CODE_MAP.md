@@ -111,10 +111,13 @@ data at runtime — `main.py check` verifies the shipped file against the manife
   only. Themes and settings are separate preferences; typed text is never stored
   server-side.
 - `smart-client.js` is the browser Smart Mode client: it uses Chrome's built-in
-  LanguageModel when present, otherwise calls `/smart-suggest` against a
-  user-supplied local GGUF model. It validates, dedupes, caches, and aborts stale
-  requests. The server backend is enabled only by `AA_SMART_MODEL_PATH` with the
-  optional `smart` dependency installed.
+  LanguageModel when present, otherwise loads the verified ONNX model and calls
+  `/smart-suggest`. It validates, dedupes, caches, and aborts stale requests.
+- `smart-model-loader.js` downloads a 117 MB quantized SmolLM2 model from Hugging
+  Face, verifies its SHA-256, caches it in the Cache API, and can delete it. The
+  runtime library is fetched from a CDN on the public page; Manifest V3 forbids
+  remote code in the extension, so the Chrome path relies on a user-supplied GGUF
+  through `AA_SMART_MODEL_PATH` with the optional `smart` dependency.
 - `theme-init.js` runs before the popup stylesheet so manual dark mode has no flash.
 
 ## Where to change things

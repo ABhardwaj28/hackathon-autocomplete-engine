@@ -8,6 +8,17 @@ support.
 Ideas that are **not** committed scope — grammar correction, a coding assistant,
 and stronger accuracy options — are recorded in [`FUTURE_SCOPE.md`](FUTURE_SCOPE.md).
 
+## Smart mode (opt-in)
+
+The default engine stays offline, download-free, and within the 50 MB data budget.
+Smart mode is an explicit toggle that downloads a verified 117 MB local model
+(well under the agreed 300 MB cap) and uses it to replace the fast n-gram guess
+before your next keystroke. Typed text is never uploaded; the model download is
+the only network call. On the public writing pad the runtime is fetched from a
+CDN. In the Chrome extension, Manifest V3 forbids remote code, so use a local
+model instead: `pip install -e ".[smart]"` and set `AA_SMART_MODEL_PATH` to a
+GGUF file. See `docs/CODE_MAP.md`.
+
 ## Learn the code
 
 New here? Read [`docs/CODE_MAP.md`](docs/CODE_MAP.md). It groups every file by

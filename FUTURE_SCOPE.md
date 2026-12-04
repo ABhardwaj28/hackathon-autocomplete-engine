@@ -1,8 +1,8 @@
 # Future scope — ideas, not commitments
 
-This file records ideas that came up while building WriteAhead. **None of it is
-approved work.** `PRODUCT.md` remains the frozen product contract; anything here
-needs a scope change and approval before code is written.
+This file records ideas that came up while building WriteAhead. `PRODUCT.md`
+remains the frozen product contract. The opt-in local-model direction (idea 3,
+hybrid) was later approved and is being implemented; the rest is still unapproved.
 
 ## Why this file exists
 
