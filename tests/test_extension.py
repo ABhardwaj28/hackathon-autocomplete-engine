@@ -299,7 +299,7 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
 @unittest.skipIf(NODE is None, "node is required for JS DOM tests")
 class ExtensionTests(unittest.TestCase):
     def test_personalizer_and_universal_content_script(self) -> None:
-        root = Path(__file__).resolve().parent
+        root = Path(__file__).resolve().parents[1]
         for script in (JS_HARNESS, STANDALONE_PAD_HARNESS):
             result = subprocess.run(
                 [NODE, "-e", script],

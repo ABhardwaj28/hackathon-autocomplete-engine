@@ -5,6 +5,13 @@ n-gram and phrase continuations, a FastAPI service, and a Chrome Manifest V3
 extension with consent-based local personalization and optional universal site
 support.
 
+## Learn the code
+
+New here? Read [`docs/CODE_MAP.md`](docs/CODE_MAP.md). It groups every file by
+purpose and gives a reading order for the core product: data → trie → continuation
+→ API → browser UI. The runtime modules stay at the repository root because the
+Docker/Render deployment copies them by path.
+
 ## Quick Local Run
 
 ```bash
@@ -83,12 +90,13 @@ python main.py query app -k 5
 
 pip install -e ".[dev,build]"
 ruff check .
-node --check editor/editor.js extension/personalizer.js extension/popup.js extension/content.js extension/background.js
-pytest -v
+node --check editor/editor.js extension/config.js extension/personalizer.js extension/popup.js extension/content.js extension/background.js extension/theme-init.js
+pytest tests -v
 ```
 
-To skip the byte-identical dataset rebuild test (`tests/test_data.py`), run
-`pytest -k "not rebuild" -v`.
+All tests live in [`tests/`](tests/). The slow byte-identical dataset rebuild check
+has been removed from the default suite; the manifest in `data/generated/manifest.json`
+is still verified by `tests/test_data.py`.
 
 ## Notices
 

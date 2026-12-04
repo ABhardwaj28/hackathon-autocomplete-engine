@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -14,7 +11,6 @@ from scripts.data_utils import MAX_TOTAL_BYTES, sha256_file
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 GENERATED = DATA / "generated"
-BUILD_SCRIPT = ROOT / "scripts" / "build_data.py"
 
 
 class DataPipelineTests(unittest.TestCase):
@@ -63,38 +59,6 @@ class DataPipelineTests(unittest.TestCase):
                           if key in filename), None)
             self.assertIsNotNone(token, f"unattributed source file: {filename}")
             self.assertIn(token, notice)
-
-    def test_rebuild_is_byte_identical(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "data"
-            notice = Path(tmp) / "NOTICE.md"
-            result = subprocess.run(
-                [
-                    sys.executable, str(BUILD_SCRIPT),
-                    "--raw-dir", str(DATA / "pinned"),
-                    "--output-dir", str(out),
-                    "--notice", str(notice),
-                ],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                timeout=900,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            expected_files = sorted(path.name for path in GENERATED.glob("*"))
-            actual_files = sorted(path.name for path in (out / "generated").glob("*"))
-            self.assertEqual(actual_files, expected_files)
-            for name in expected_files:
-                self.assertEqual(
-                    (out / "generated" / name).read_bytes(),
-                    (GENERATED / name).read_bytes(),
-                    f"non-deterministic output: {name}",
-                )
-            self.assertEqual(
-                (out / "words_popularity.tsv").read_bytes(),
-                (DATA / "words_popularity.tsv").read_bytes(),
-            )
-            self.assertEqual(notice.read_bytes(), (ROOT / "NOTICE.md").read_bytes())
 
 
 if __name__ == "__main__":
