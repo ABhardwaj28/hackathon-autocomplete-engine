@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import sys
 import unittest
+from types import ModuleType
+from unittest import mock
 
 from smart import (
     SmartAssistant,
     SmartRequest,
     SmartSuggestion,
     build_prompt,
+    create_local_model,
     merge_suggestions,
     validate_output,
 )
@@ -85,6 +89,32 @@ class SmartContractTests(unittest.TestCase):
         )
         self.assertEqual([item.text for item in empty.suggestions], ["apple"])
         self.assertTrue(empty.degraded)
+
+
+    def test_validate_output_tolerates_prose_around_json(self) -> None:
+        request = SmartRequest(prefix="ap", max_suggestions=2)
+        result = validate_output('Sure! Here you go: ["apple", "apply"] Hope this helps.', request)
+        self.assertEqual([item.text for item in result], ["apple", "apply"])
+
+    def test_local_model_factory_requires_path_and_runtime(self) -> None:
+        self.assertIsNone(create_local_model(""))
+
+        fake_module = ModuleType("llama_cpp")
+        configured: list[dict] = []
+
+        class FakeLlama:
+            def __init__(self, **kwargs: object) -> None:
+                configured.append(kwargs)
+
+            def __call__(self, **_kwargs: object) -> dict:
+                return {"choices": [{"text": '["apple"]'}]}
+
+        fake_module.Llama = FakeLlama
+        with mock.patch.dict(sys.modules, {"llama_cpp": fake_module}):
+            model = create_local_model("/tmp/model.gguf")
+        self.assertIsNotNone(model)
+        self.assertEqual(configured[0]["model_path"], "/tmp/model.gguf")
+        self.assertEqual(model("prompt"), '["apple"]')
 
 
 if __name__ == "__main__":

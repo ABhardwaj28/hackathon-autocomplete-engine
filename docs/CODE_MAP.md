@@ -22,8 +22,8 @@ delivery, or UI.
 | Section | Files | What it does |
 |---|---|---|
 | Product contract | `PRODUCT.md`, `NOTICE.md`, `README.md` | Scope, data licences, setup. |
-| Core engine | `autocomplete.py`, `continuation.py` | Word completion and next-word prediction. Pure Python, stdlib only. |
-| Service | `server.py`, `main.py` | FastAPI app, settings, auth/rate limits, CLI (`demo`, `check`, `query`). |
+| Core engine | `autocomplete.py`, `continuation.py`, `smart.py` | Word completion, next-word prediction, and the opt-in Smart Mode contract. Pure Python, stdlib only. |
+| Service | `server.py`, `main.py` | FastAPI app, settings, auth/rate limits, `/suggest`, `/smart-suggest`, `/smart-status`, CLI. |
 | Data pipeline | `scripts/build_data.py`, `scripts/data_utils.py` | Build-time only. Turns pinned sources into bundled data. |
 | Bundled data | `data/words_popularity.tsv`, `data/generated/*.tsv.gz`, `data/generated/manifest.json` | 370k scored words, formal/informal n-grams, phrases, domain terms, checksums. |
 | Demo / landing page | `editor/index.html`, `editor/editor.css`, `editor/editor.js` | Public page, live writing pad, controls, API quickstart, theme, engine wake retry. |
@@ -100,7 +100,9 @@ data at runtime — `main.py check` verifies the shipped file against the manife
   can't block them, and injects scripts into sites the user explicitly enabled.
 - `extension/content.js` decides which fields are eligible (textarea, text/search/
   email input, contenteditable), skips password/payment fields, and renders the
-  popup or ghost hint using a mirror element for caret position. The suggestion
+  popup or ghost hint using a mirror element for caret position. With Smart Mode
+  on, it asks `smart-client.js` for a model result and replaces the fast result
+  before the next keystroke if the output validates. The suggestion
   is accepted with Tab, Enter, or Ctrl+Space — chosen globally or per site in the
   popup — and intercepted in the capture phase while suggestions are open so a
   site's own Tab handler (notably Gmail) cannot win. It also reads the focused
@@ -108,6 +110,11 @@ data at runtime — `main.py check` verifies the shipped file against the manife
 - `extension/personalizer.js` keeps word/bigram counts in `chrome.storage.local`
   only. Themes and settings are separate preferences; typed text is never stored
   server-side.
+- `smart-client.js` is the browser Smart Mode client: it uses Chrome's built-in
+  LanguageModel when present, otherwise calls `/smart-suggest` against a
+  user-supplied local GGUF model. It validates, dedupes, caches, and aborts stale
+  requests. The server backend is enabled only by `AA_SMART_MODEL_PATH` with the
+  optional `smart` dependency installed.
 - `theme-init.js` runs before the popup stylesheet so manual dark mode has no flash.
 
 ## Where to change things

@@ -89,7 +89,8 @@
       return { suggestions: cache.get(key), source: "cache" };
     }
     let raw;
-    if (session && typeof session.prompt === "function") {
+    const useServer = request.runtime === "server" && Boolean(apiBase);
+    if (!useServer && session && typeof session.prompt === "function") {
       raw = await session.prompt(buildPrompt(request));
     } else if (apiBase) {
       const params = new URLSearchParams({

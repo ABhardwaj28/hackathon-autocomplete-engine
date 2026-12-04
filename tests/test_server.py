@@ -313,6 +313,23 @@ class ServerTests(unittest.TestCase):
         self.assertEqual([i["text"] for i in plain["suggestions"]], ["apple", "apply"])
         self.assertNotIn("degraded", plain)
 
+    def test_smart_status_reports_configured_path_without_runtime(self) -> None:
+        client = TestClient(
+            create_app(
+                assistant=WritingAssistant(
+                    TrieIndex([("apple", 0.9)], k=5), ProfileRegistry(self.data_dir)
+                ),
+                settings_path=self.settings_path,
+                data_dir=self.data_dir,
+                smart_model_path="/tmp/model.gguf",
+            )
+        )
+        status = client.get("/smart-status").json()
+        self.assertTrue(status["configured"])
+        self.assertFalse(status["available"])
+        self.assertIsNone(status["runtime"])
+        self.assertNotIn("model.gguf", client.get("/smart-status").text)
+
     def test_smart_suggest_without_model_degrades(self) -> None:
         client = TestClient(
             create_app(

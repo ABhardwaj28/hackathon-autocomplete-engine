@@ -41,6 +41,8 @@ const siteAcceptBox = document.getElementById("accept-site-only");
 const smartBox = document.getElementById("smart-enabled");
 const smartStatus = document.getElementById("smart-status");
 const smartRemoveBtn = document.getElementById("smart-remove");
+const smartRuntimeSelect = document.getElementById("smart-runtime");
+const smartRuntimeServer = document.getElementById("smart-runtime-server");
 
 let currentApiBase = DEFAULT_API;
 let currentApiKey = "";
@@ -98,6 +100,10 @@ async function refreshSmartStatus() {
     const data = res.ok ? await res.json() : null;
     if (!data) {
       throw new Error("unavailable");
+    }
+    smartRuntimeServer.disabled = !data.available;
+    if (!data.available && smartRuntimeSelect.value === "server") {
+      smartRuntimeSelect.value = "browser";
     }
     smartStatus.textContent = data.available
       ? "Server model ready"
@@ -176,6 +182,7 @@ async function init() {
     acceptKey: "tab",
     acceptKeyBySite: {},
     smartMode: false,
+    smartRuntime: "browser",
     personalModel: Personalizer.createModel(false),
   });
   debugBox.checked = Boolean(stored.debug);
@@ -187,6 +194,7 @@ async function init() {
   renderPersonalStats(stored.personalModel);
 
   smartBox.checked = Boolean(stored.smartMode);
+  smartRuntimeSelect.value = stored.smartRuntime || "browser";
   await Promise.all([refreshConnection(), refreshSiteButton(), refreshSmartStatus()]);
   acceptKey = stored.acceptKey || "tab";
   acceptKeyBySite = stored.acceptKeyBySite || {};
@@ -227,6 +235,7 @@ async function saveSettings() {
       acceptKey,
       acceptKeyBySite,
       smartMode: smartBox.checked,
+      smartRuntime: smartRuntimeSelect.value,
       personalModel,
       updatedAt: Date.now(),
     });
@@ -239,6 +248,7 @@ async function saveSettings() {
       acceptKey,
       acceptKeyBySite,
       smartMode: smartBox.checked,
+      smartRuntime: smartRuntimeSelect.value,
       personalModel,
       updatedAt: Date.now(),
     });
@@ -321,6 +331,7 @@ personalBox.addEventListener("change", saveSettings);
 acceptKeySelect.addEventListener("change", saveSettings);
 siteAcceptBox.addEventListener("change", saveSettings);
 smartBox.addEventListener("change", saveSettings);
+smartRuntimeSelect.addEventListener("change", saveSettings);
 smartRemoveBtn.addEventListener("click", async () => {
   smartBox.checked = false;
   await chrome.storage.local.set({ smartMode: false, updatedAt: Date.now() });

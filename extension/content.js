@@ -97,6 +97,7 @@
   let acceptKey = "tab";
   let acceptKeyBySite = {};
   let smartMode = false;
+  let smartRuntime = "browser";
   let smartSession = null;
   let smartInFlight = null;
   const SITE_PATTERN = `${window.location.origin}/*`;
@@ -501,6 +502,7 @@
           formality: settings.formality,
           scope: settings.scope,
           k: 5,
+          runtime: smartRuntime,
         },
         apiBase,
         apiKey ? { "X-API-Key": apiKey } : {},
@@ -653,6 +655,7 @@
           acceptKey: "tab",
           acceptKeyBySite: {},
           smartMode: false,
+          smartRuntime: "browser",
           personalModel: PERSONALIZER.createModel(false),
         });
         apiBase = stored.apiBase || DEFAULT_API_BASE;
@@ -661,6 +664,7 @@
         acceptKey = stored.acceptKey || "tab";
         acceptKeyBySite = stored.acceptKeyBySite || {};
         smartMode = Boolean(stored.smartMode);
+        smartRuntime = stored.smartRuntime || "browser";
         if (smartMode) {
           SMART.createSession().then((session) => { smartSession = session; });
         } else {
@@ -716,6 +720,9 @@
       }
       if (changes.acceptKey || changes.acceptKeyBySite) {
         resolveAcceptKey();
+      }
+      if (changes.smartRuntime) {
+        smartRuntime = changes.smartRuntime.newValue || "browser";
       }
       if (changes.smartMode) {
         smartMode = Boolean(changes.smartMode.newValue);

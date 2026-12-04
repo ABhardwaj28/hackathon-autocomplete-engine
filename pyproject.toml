@@ -23,6 +23,9 @@ build = [
   "wordfreq==3.1.1",
   "pyarrow==26.0.1",
 ]
+smart = [
+  "llama-cpp-python>=0.3.0",
+]
 
 [tool.setuptools]
 py-modules = ["autocomplete", "continuation", "main", "server", "smart"]

@@ -99,6 +99,13 @@
             <input type="checkbox" id="smart-enabled" />
             <span>Use a local language model</span>
           </label>
+          <label class="field">
+            <span>Runtime</span>
+            <select id="smart-runtime">
+              <option value="browser">Browser model</option>
+              <option value="server" id="smart-runtime-server" disabled>Local server model</option>
+            </select>
+          </label>
           <p class="smart-note">Downloads about 300 MB once from a public CDN, then runs on this device. Typed text is never uploaded.</p>
           <div class="row">
             <span id="smart-status" class="muted">Off</span>

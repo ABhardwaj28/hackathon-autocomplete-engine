@@ -19,6 +19,8 @@ from scripts.data_utils import tokenize
 
 CONTEXT_TOKENS = 12
 SMART_SOURCE = "smart:local"
+LOCAL_CONTEXT_TOKENS = 512
+LOCAL_MAX_TOKENS = 64
 
 
 @dataclass(frozen=True)
@@ -62,17 +64,30 @@ def build_prompt(request: SmartRequest) -> str:
     )
 
 
+def _json_payload(raw: str) -> list[object]:
+    """Parse a JSON array, tolerating a model that adds prose around it."""
+    text = str(raw or "").strip()
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError):
+        start, end = text.find("["), text.rfind("]")
+        if start < 0 or end <= start:
+            return []
+        try:
+            parsed = json.loads(text[start : end + 1])
+        except (TypeError, ValueError):
+            return []
+    return parsed if isinstance(parsed, list) else []
+
+
 def validate_output(
     raw: str,
     request: SmartRequest,
     vocabulary: Collection[str] | None = None,
 ) -> list[SmartSuggestion]:
     """Keep only plausible, prefix-matching, known continuations."""
-    try:
-        parsed = json.loads(raw)
-    except (TypeError, ValueError):
-        return []
-    if not isinstance(parsed, list):
+    parsed = _json_payload(raw)
+    if not parsed:
         return []
 
     prefix = request.prefix.lower()
@@ -141,3 +156,35 @@ class SmartAssistant:
             latency_ms=(time.perf_counter() - started) * 1000.0,
             degraded=degraded,
         )
+
+
+def create_local_model(model_path: str) -> ModelFn | None:
+    """Create a model callable from a user-supplied GGUF path, if llama-cpp is installed.
+
+    Returns None when the path is empty or the optional dependency is missing; the
+    caller then keeps the n-gram engine as the only runtime.
+    """
+    if not model_path:
+        return None
+    try:
+        from llama_cpp import Llama
+    except ImportError:
+        return None
+
+    llama = Llama(
+        model_path=model_path,
+        n_ctx=LOCAL_CONTEXT_TOKENS,
+        n_batch=LOCAL_CONTEXT_TOKENS,
+        verbose=False,
+    )
+
+    def model(prompt: str) -> str:
+        completion = llama(
+            prompt=prompt,
+            max_tokens=LOCAL_MAX_TOKENS,
+            temperature=0.0,
+            stop=["\n", "Text:", "Typed prefix:"],
+        )
+        return completion["choices"][0]["text"]
+
+    return model

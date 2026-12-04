@@ -31,7 +31,7 @@ from continuation import (
     Topic,
     WritingAssistant,
 )
-from smart import SmartAssistant, SmartRequest, SmartSuggestion
+from smart import SmartAssistant, SmartRequest, SmartSuggestion, create_local_model
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -213,6 +213,8 @@ def create_app(
         else smart_model_path
     )
     smart_assistant = SmartAssistant()
+    if smart_model is None and configured_model:
+        smart_model = create_local_model(configured_model)
 
     store = SettingsStore(settings_path)
     initial = store.load()
