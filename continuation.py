@@ -23,7 +23,7 @@ CONTEXT_TOKENS = 12
 MAX_NGRAM_ORDER = 5
 MIN_PHRASE_COUNT = 50
 MIN_PHRASE_RATIO = 0.30
-GLOBAL_SCORE_WEIGHT = 0.08
+GLOBAL_FALLBACK_WEIGHT = 0.05
 
 class Topic(StrEnum):
     GENERAL = "general"
@@ -347,14 +347,10 @@ class NgramContinuation:
             )
         return self._suggest_ngrams(tokens, k)
 
-    def rank_prefix(
-        self,
-        context: str,
-        prefix: str,
-        candidates: list[tuple[str, float]],
-        k: int = 5,
-    ) -> list[ContinuationResult]:
-        """Rank current-word candidates by P(word | context), backing off across orders."""
+    def _context_evidence(
+        self, context: str, prefix: str
+    ) -> tuple[dict[str, dict[int, float]], dict[int, float]]:
+        """Collect P(word | context-prefix) for every order that has a matching bucket."""
         tokens = tokenize(context)[-CONTEXT_TOKENS:]
         attempted = min(MAX_NGRAM_ORDER, len(tokens) + 1)
         evidence: dict[str, dict[int, float]] = defaultdict(dict)
@@ -369,30 +365,62 @@ class NgramContinuation:
             for word, count in matches:
                 if word.startswith(prefix):
                     evidence[word][order] = count / total
+        return evidence, weights
+
+    def prefix_candidates(self, context: str, prefix: str, limit: int = 20) -> list[str]:
+        """Words strongly supported by the context, even if globally unpopular."""
+        evidence, weights = self._context_evidence(context, prefix)
+        weight_total = sum(weights.values()) or 1.0
+        scored = [
+            (
+                sum(probability * weights[order] for order, probability in parts.items())
+                / weight_total,
+                word,
+            )
+            for word, parts in evidence.items()
+        ]
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        return [word for _, word in scored[:limit]]
+
+    def rank_prefix(
+        self,
+        context: str,
+        prefix: str,
+        candidates: list[tuple[str, float]],
+        k: int = 5,
+    ) -> list[ContinuationResult]:
+        """Rank current-word candidates by P(word | context), backing off across orders."""
+        evidence, weights = self._context_evidence(context, prefix)
         weight_total = sum(weights.values()) or 1.0
         max_global = max((score for _, score in candidates), default=0.0) or 1.0
 
+        context_scores: dict[str, float] = {}
+        best_orders: dict[str, int] = {}
+        for word, parts in evidence.items():
+            context_scores[word] = (
+                sum(probability * weights[order] for order, probability in parts.items())
+                / weight_total
+            )
+            best_orders[word] = max(parts, key=lambda order: parts[order] * weights[order])
+        max_context = max(context_scores.values(), default=0.0) or 1.0
+
         ranked = []
         for word, global_score in candidates:
-            parts = evidence.get(word, {})
-            if parts:
-                context_score = (
-                    sum(probability * weights[order] for order, probability in parts.items())
-                    / weight_total
-                )
-                best_order = max(parts, key=lambda order: parts[order] * weights[order])
-                source = f"context:ngram:{best_order}"
+            context_score = context_scores.get(word, 0.0)
+            if word in context_scores:
+                source = f"context:ngram:{best_orders[word]}"
+                context_part = (context_score / max_context) * (1 - GLOBAL_FALLBACK_WEIGHT)
             else:
-                context_score = 0.0
                 source = "trie"
+                context_part = 0.0
             global_part = (
                 (global_score / max_global)
-                * GLOBAL_SCORE_WEIGHT
+                * GLOBAL_FALLBACK_WEIGHT
                 * self.profile.word_boost(word)
             )
             ranked.append(ContinuationResult(
                 word=word,
-                score=context_score + global_part,
+                score=context_part + global_part,
                 confidence=context_score,
                 source=source,
             ))
@@ -547,9 +575,16 @@ class WritingAssistant:
             ]
             if context.strip() and valid_scope == Scope.INCLUDE_NEXT:
                 profile = self.registry.get(key.topic, key.formality)
-                ranked = NgramContinuation(profile).rank_prefix(
-                    context, prefix, word_res.suggestions, k
-                )
+                continuation = NgramContinuation(profile)
+                scored: list[tuple[str, float]] = list(word_res.suggestions)
+                seen = {word for word, _ in scored}
+                for word in continuation.prefix_candidates(context, prefix, limit=k * 4):
+                    if word in seen:
+                        continue
+                    hit = self.trie.suggest(word, 1).suggestions
+                    scored.append((word, hit[0][1] if hit else 0.0))
+                    seen.add(word)
+                ranked = continuation.rank_prefix(context, prefix, scored, k)
                 items = [
                     AssistantSuggestion(
                         text=result.word,
