@@ -334,6 +334,9 @@ smartBox.addEventListener("change", saveSettings);
 smartRuntimeSelect.addEventListener("change", saveSettings);
 smartRemoveBtn.addEventListener("click", async () => {
   smartBox.checked = false;
+  if (globalThis.SmartClient?.removeModel) {
+    await SmartClient.removeModel();
+  }
   await chrome.storage.local.set({ smartMode: false, updatedAt: Date.now() });
   refreshSmartStatus();
   flashSaved("Smart model removed");

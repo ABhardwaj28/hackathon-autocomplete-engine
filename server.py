@@ -292,6 +292,14 @@ def create_app(
     def smart_client_js() -> FileResponse:
         return FileResponse(EXTENSION_DIR / "smart-client.js")
 
+    @app.get("/smart-model-loader.js")
+    def smart_model_loader_js() -> FileResponse:
+        return FileResponse(EXTENSION_DIR / "smart-model-loader.js")
+
+    @app.get("/ort-wasm-simd-threaded.wasm")
+    def ort_wasm() -> FileResponse:
+        return FileResponse(EXTENSION_DIR / "ort-wasm-simd-threaded.wasm")
+
     @app.get("/download/extension.zip")
     def download_extension_zip(request: Request) -> Response:
         public_origin = os.getenv("AA_PUBLIC_URL", "").strip().rstrip("/")

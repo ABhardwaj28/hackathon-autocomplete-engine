@@ -34,6 +34,8 @@ jobs:
           cp extension/personalizer.js _site/personalizer.js
           cp extension/content.js _site/assistant-ui.js
           cp extension/smart-client.js _site/smart-client.js
+          cp extension/smart-model-loader.js _site/smart-model-loader.js
+          cp extension/ort-wasm-simd-threaded.wasm _site/ort-wasm-simd-threaded.wasm
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3

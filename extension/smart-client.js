@@ -2,6 +2,23 @@
   const CONTEXT_TOKENS = 12;
   const TOKEN_RE = /[a-z]+(?:'[a-z]+)?/g;
   const cache = new Map();
+  const ASSET_BASE = (() => {
+    try {
+      if (typeof chrome !== "undefined" && chrome.runtime?.getURL) {
+        return chrome.runtime.getURL("");
+      }
+    } catch {
+      // Fall through to the page URL.
+    }
+    const src = typeof document !== "undefined" ? document.currentScript?.src : null;
+    if (src) {
+      return new URL(".", src).href;
+    }
+    if (typeof location !== "undefined") {
+      return new URL(".", location.href).href;
+    }
+    return "./";
+  })();
 
   function tokenize(text) {
     return (String(text || "").toLowerCase().match(TOKEN_RE)) || [];
@@ -68,15 +85,42 @@
       request.formality, request.scope, request.k].join("\u0000");
   }
 
-  async function createSession() {
+  async function createSession(onStatus) {
     const api = root.LanguageModel;
-    if (!api || typeof api.create !== "function") {
-      return null;
+    if (api && typeof api.create === "function") {
+      try {
+        return await api.create();
+      } catch {
+        // Fall through to the downloaded model.
+      }
     }
     try {
-      return await api.create();
+      const loader = await import(new URL("smart-model-loader.js", ASSET_BASE).href);
+      if (!(await loader.isModelCached())) {
+        await loader.ensureModel(onStatus || (() => {}));
+      }
+      const generator = await loader.loadGenerator(ASSET_BASE);
+      if (!generator) {
+        return null;
+      }
+      return {
+        prompt: async (text) => {
+          const output = await generator(text, { max_new_tokens: 24, do_sample: false });
+          const generated = output?.[0]?.generated_text || "";
+          return generated.startsWith(text) ? generated.slice(text.length) : generated;
+        },
+      };
     } catch {
       return null;
+    }
+  }
+
+  async function removeModel() {
+    try {
+      const loader = await import(new URL("smart-model-loader.js", ASSET_BASE).href);
+      return await loader.removeModel();
+    } catch {
+      return false;
     }
   }
 
@@ -131,6 +175,7 @@
     merge,
     createSession,
     complete,
+    removeModel,
   };
   root.SmartClient = api;
   if (typeof module !== "undefined" && module.exports) {

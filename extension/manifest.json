@@ -15,6 +15,15 @@
   "background": {
     "service_worker": "background.js"
   },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "ort-wasm-simd-threaded.wasm",
+        "smart-model-loader.js"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "WriteAhead Controls"

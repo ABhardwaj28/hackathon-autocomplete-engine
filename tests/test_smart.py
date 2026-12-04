@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import unittest
+from pathlib import Path
 from types import ModuleType
 from unittest import mock
 
@@ -95,6 +97,14 @@ class SmartContractTests(unittest.TestCase):
         request = SmartRequest(prefix="ap", max_suggestions=2)
         result = validate_output('Sure! Here you go: ["apple", "apply"] Hope this helps.', request)
         self.assertEqual([item.text for item in result], ["apple", "apply"])
+
+    def test_browser_model_stays_within_download_cap(self) -> None:
+        source = (
+            Path(__file__).resolve().parents[1] / "extension" / "smart-model-loader.js"
+        ).read_text(encoding="utf-8")
+        size = int(re.search(r"MODEL_BYTES = (\d+)", source).group(1))
+        self.assertLessEqual(size, 300 * 1024 * 1024)
+        self.assertRegex(source, r"MODEL_SHA256 = \"[0-9a-f]{64}\"")
 
     def test_local_model_factory_requires_path_and_runtime(self) -> None:
         self.assertIsNone(create_local_model(""))
