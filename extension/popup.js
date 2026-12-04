@@ -36,11 +36,15 @@ const apiUrlInput = document.getElementById("api-url");
 const apiKeyInput = document.getElementById("api-key");
 const saveEndpointBtn = document.getElementById("save-endpoint");
 const openEditorLink = document.getElementById("open-editor");
+const acceptKeySelect = document.getElementById("accept-key");
+const siteAcceptBox = document.getElementById("accept-site-only");
 
 let currentApiBase = DEFAULT_API;
 let currentApiKey = "";
 let activeTab = null;
 let activeOriginPattern = null;
+let acceptKey = "tab";
+let acceptKeyBySite = {};
 
 function isLocalOrigin(origin) {
   return (
@@ -147,6 +151,8 @@ async function init() {
     debug: false,
     apiBase: DEFAULT_API,
     apiKey: "",
+    acceptKey: "tab",
+    acceptKeyBySite: {},
     personalModel: Personalizer.createModel(false),
   });
   debugBox.checked = Boolean(stored.debug);
@@ -158,6 +164,9 @@ async function init() {
   renderPersonalStats(stored.personalModel);
 
   await Promise.all([refreshConnection(), refreshSiteButton()]);
+  acceptKey = stored.acceptKey || "tab";
+  acceptKeyBySite = stored.acceptKeyBySite || {};
+  acceptKeySelect.value = (activeOriginPattern && acceptKeyBySite[activeOriginPattern]) || acceptKey;
 }
 
 async function saveSettings() {
@@ -171,6 +180,16 @@ async function saveSettings() {
   });
   personalModel.enabled = personalBox.checked;
 
+  const chosenKey = acceptKeySelect.value;
+  if (siteAcceptBox.checked && activeOriginPattern) {
+    acceptKeyBySite[activeOriginPattern] = chosenKey;
+  } else {
+    if (activeOriginPattern) {
+      delete acceptKeyBySite[activeOriginPattern];
+    }
+    acceptKey = chosenKey;
+  }
+
   try {
     const res = await fetch(`${currentApiBase}/settings`, {
       method: "POST",
@@ -181,12 +200,21 @@ async function saveSettings() {
     await chrome.storage.local.set({
       settings: saved,
       debug,
+      acceptKey,
+      acceptKeyBySite,
       personalModel,
       updatedAt: Date.now(),
     });
     flashSaved("Saved");
   } catch {
-    await chrome.storage.local.set({ settings: payload, debug, personalModel, updatedAt: Date.now() });
+    await chrome.storage.local.set({
+      settings: payload,
+      debug,
+      acceptKey,
+      acceptKeyBySite,
+      personalModel,
+      updatedAt: Date.now(),
+    });
     flashSaved("Saved locally");
   }
 }
@@ -262,5 +290,7 @@ for (const id of FIELDS) {
 }
 debugBox.addEventListener("change", saveSettings);
 personalBox.addEventListener("change", saveSettings);
+acceptKeySelect.addEventListener("change", saveSettings);
+siteAcceptBox.addEventListener("change", saveSettings);
 
 init();

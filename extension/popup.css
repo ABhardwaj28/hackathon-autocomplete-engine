@@ -70,7 +70,7 @@ body {
   width: 352px;
   max-width: 100%;
   margin: auto;
-  padding: 10px;
+  padding: 8px;
   box-shadow: var(--shadow-gradient);
 }
 
@@ -79,8 +79,8 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding-bottom: 9px;
+  gap: 6px;
+  padding-bottom: 7px;
   border-bottom: 2px solid var(--ink);
   text-align: center;
 }
@@ -132,7 +132,7 @@ h1::before {
 
 #controls {
   display: grid;
-  margin-top: 12px;
+  margin-top: 7px;
   border: 1px solid var(--line);
   background: var(--panel);
 }
@@ -141,7 +141,7 @@ h1::before {
   display: grid;
   justify-items: center;
   gap: 4px;
-  padding: 6px 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
@@ -171,7 +171,7 @@ input[type="password"] {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 7px 12px;
+  padding: 5px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
   cursor: pointer;
@@ -188,7 +188,7 @@ input[type="password"] {
   display: grid;
   justify-items: center;
   gap: 4px;
-  padding: 7px 12px;
+  padding: 5px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
@@ -200,6 +200,31 @@ input[type="password"] {
 .section .toggle {
   padding: 0;
   border-bottom: 0;
+}
+
+.accept-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 12px;
+}
+
+.accept-row .field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.accept-row .field select {
+  width: auto;
+}
+
+.accept-row .toggle {
+  gap: 5px;
+  font-size: 11.5px;
 }
 
 .row {
@@ -286,8 +311,8 @@ input[type="password"] {
   justify-content: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 1px solid var(--line);
   font-size: 12px;
   text-align: center;

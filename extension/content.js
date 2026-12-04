@@ -87,6 +87,9 @@
   let requestSeq = 0;
   let inFlight = null;
   let suppressNextSuggest = false;
+  let acceptKey = "tab";
+  let acceptKeyBySite = {};
+  const SITE_PATTERN = `${window.location.origin}/*`;
   const lastLearnedByEl = new WeakMap();
 
   function isEligibleTarget(el) {
@@ -179,6 +182,60 @@
       return { q: "", context: state.before, state };
     }
     return null;
+  }
+
+  function resolveAcceptKey() {
+    acceptKey = acceptKeyBySite[SITE_PATTERN] || acceptKey || "tab";
+  }
+
+  function matchesAcceptKey(event) {
+    if (acceptKey === "enter") {
+      return event.key === "Enter" && !event.shiftKey;
+    }
+    if (acceptKey === "ctrl-space") {
+      return event.code === "Space" && (event.ctrlKey || event.metaKey);
+    }
+    return event.key === "Tab";
+  }
+
+  function colorIsDark(color) {
+    const match = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color || "");
+    if (!match) {
+      return false;
+    }
+    const luminance = 0.299 * Number(match[1]) + 0.587 * Number(match[2]) + 0.114 * Number(match[3]);
+    return luminance < 128;
+  }
+
+  function syncThemeFromField(el) {
+    if (!el || !getComputedStyle) {
+      return;
+    }
+    const fieldStyle = getComputedStyle(el);
+    let background = fieldStyle.backgroundColor;
+    if (!background || background === "transparent" || /^rgba\(0,\s*0,\s*0,\s*0\)$/.test(background)) {
+      background = getComputedStyle(document.body || document.documentElement).backgroundColor;
+    }
+    const dark = colorIsDark(background);
+    const tokens = {
+      "--aa-surface": dark ? "#172432" : "#ffffff",
+      "--aa-text": dark ? "#e6edf4" : "#1d242b",
+      "--aa-border": dark ? "#46607a" : "#cfc7b8",
+      "--aa-muted": dark ? "#9fb2c4" : "#5d6773",
+      "--aa-selected-bg": dark ? "#2c5473" : "#e7f4ee",
+      "--aa-selected-text": dark ? "#eaf3ff" : "#124035",
+      "--aa-ghost": dark ? "#9fb2c4" : "#8b95a5",
+    };
+    for (const node of [popup, ghostHint]) {
+      if (typeof node.style.setProperty === "function") {
+        for (const [name, value] of Object.entries(tokens)) {
+          node.style.setProperty(name, value);
+        }
+      }
+      if (fieldStyle.fontFamily) {
+        node.style.fontFamily = fieldStyle.fontFamily;
+      }
+    }
   }
 
   function hideOverlay() {
@@ -276,6 +333,7 @@
       hideOverlay();
       return;
     }
+    syncThemeFromField(activeTarget);
 
     const current = suggestions[activeIndex];
     const hasTrailingText = /\S/.test(state.after);
@@ -493,6 +551,7 @@
       return;
     }
     activeTarget = el;
+    syncThemeFromField(el);
     if (el.dataset.aaListening === "1") {
       return;
     }
@@ -524,7 +583,7 @@
         event.preventDefault();
         activeIndex = (activeIndex - 1 + suggestions.length) % suggestions.length;
         render();
-      } else if (event.key === "Tab") {
+      } else if (matchesAcceptKey(event)) {
         event.preventDefault();
         acceptSuggestion();
       } else if (event.key === "Escape") {
@@ -541,11 +600,16 @@
           debug: false,
           apiBase: isBuiltinPad ? window.location.origin : DEFAULT_API_BASE,
           apiKey: "",
+          acceptKey: "tab",
+          acceptKeyBySite: {},
           personalModel: PERSONALIZER.createModel(false),
         });
         apiBase = stored.apiBase || DEFAULT_API_BASE;
         apiKey = stored.apiKey || "";
         debugMode = Boolean(stored.debug);
+        acceptKey = stored.acceptKey || "tab";
+        acceptKeyBySite = stored.acceptKeyBySite || {};
+        resolveAcceptKey();
         personalModel = stored.personalModel || PERSONALIZER.createModel(false);
       } else {
         debugMode = Boolean(document.getElementById("debug-toggle")?.checked);
@@ -587,6 +651,15 @@
       if (changes.personalModel?.newValue) {
         personalModel = changes.personalModel.newValue;
       }
+      if (changes.acceptKey) {
+        acceptKey = changes.acceptKey.newValue || "tab";
+      }
+      if (changes.acceptKeyBySite) {
+        acceptKeyBySite = changes.acceptKeyBySite.newValue || {};
+      }
+      if (changes.acceptKey || changes.acceptKeyBySite) {
+        resolveAcceptKey();
+      }
       window.dispatchEvent(new Event("aa-settings-updated"));
       if (changes.apiBase || changes.apiKey) {
         loadSettings().then(() => {
@@ -625,6 +698,18 @@
       render();
     }
   });
+
+  document.addEventListener("keydown", (event) => {
+    if (!suggestions.length || document.activeElement !== activeTarget) {
+      return;
+    }
+    if (!matchesAcceptKey(event)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    acceptSuggestion();
+  }, true);
 
   document.addEventListener("focusin", (event) => attachTarget(event.target));
   window.addEventListener("resize", render);

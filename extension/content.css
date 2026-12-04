@@ -15,7 +15,7 @@
 }
 
 .aa-ghost {
-  color: #8b95a5;
+  color: var(--aa-ghost, #8b95a5);
   pointer-events: none;
 }
 
@@ -24,9 +24,9 @@
   z-index: 2147483645;
   padding: 3px 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid #ddd6ca;
-  color: #5d6773;
+  background: var(--aa-surface, rgba(255, 255, 255, 0.96));
+  border: 1px solid var(--aa-border, #ddd6ca);
+  color: var(--aa-text, #5d6773);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 11px;
   pointer-events: none;
@@ -41,8 +41,8 @@
   margin: 0;
   padding: 4px;
   list-style: none;
-  background: #ffffff;
-  border: 1px solid #cfc7b8;
+  background: var(--aa-surface, #ffffff);
+  border: 1px solid var(--aa-border, #cfc7b8);
   border-radius: 8px;
   box-shadow: 0 10px 24px rgba(29, 36, 43, 0.14);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -57,17 +57,17 @@
   padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
-  color: #1d242b;
+  color: var(--aa-text, #1d242b);
 }
 
 .aa-item[aria-selected="true"] {
-  background: #e7f4ee;
-  color: #124035;
+  background: var(--aa-selected-bg, #e7f4ee);
+  color: var(--aa-selected-text, #124035);
 }
 
 .aa-meta {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
-  color: #5d6773;
+  color: var(--aa-muted, #5d6773);
   white-space: nowrap;
 }

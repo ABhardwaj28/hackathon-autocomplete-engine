@@ -93,7 +93,11 @@ data at runtime — `main.py check` verifies the shipped file against the manife
   can't block them, and injects scripts into sites the user explicitly enabled.
 - `extension/content.js` decides which fields are eligible (textarea, text/search/
   email input, contenteditable), skips password/payment fields, and renders the
-  popup or ghost hint using a mirror element for caret position.
+  popup or ghost hint using a mirror element for caret position. The suggestion
+  is accepted with Tab, Enter, or Ctrl+Space — chosen globally or per site in the
+  popup — and intercepted in the capture phase while suggestions are open so a
+  site's own Tab handler (notably Gmail) cannot win. It also reads the focused
+  field's computed colours so the suggestion popup follows the website theme.
 - `extension/personalizer.js` keeps word/bigram counts in `chrome.storage.local`
   only. Themes and settings are separate preferences; typed text is never stored
   server-side.
