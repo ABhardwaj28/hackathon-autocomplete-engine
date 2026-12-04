@@ -59,7 +59,6 @@ body {
   justify-content: center;
   margin: 0;
   min-height: 100vh;
-  padding: 24px;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
@@ -69,7 +68,9 @@ body {
 
 .panel {
   width: 352px;
+  max-width: 100%;
   margin: auto;
+  padding: 10px;
   box-shadow: var(--shadow-gradient);
 }
 
@@ -79,14 +80,14 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding-bottom: 12px;
+  padding-bottom: 9px;
   border-bottom: 2px solid var(--ink);
   text-align: center;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.35rem;
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.045em;
@@ -118,9 +119,9 @@ h1::before {
 }
 
 .theme-field {
-  display: grid;
-  justify-items: center;
-  gap: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--muted);
   font-size: 11px;
 }
@@ -140,7 +141,7 @@ h1::before {
   display: grid;
   justify-items: center;
   gap: 4px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
@@ -155,7 +156,7 @@ input[type="url"],
 input[type="password"] {
   width: 100%;
   max-width: 250px;
-  padding: 5px 7px;
+  padding: 4px 7px;
   border: 1px solid var(--ink);
   border-radius: 0;
   background: var(--panel);
@@ -170,7 +171,7 @@ input[type="password"] {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 9px 12px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
   cursor: pointer;
@@ -186,14 +187,14 @@ input[type="password"] {
 .section {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 9px 12px;
+  gap: 4px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
 
 .section.top-site {
-  padding: 10px 12px;
+  padding: 7px 12px;
 }
 
 .section .toggle {
@@ -260,7 +261,7 @@ input[type="password"] {
 .advanced-body {
   display: grid;
   justify-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .advanced summary {
@@ -285,8 +286,8 @@ input[type="password"] {
   justify-content: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--line);
   font-size: 12px;
   text-align: center;
