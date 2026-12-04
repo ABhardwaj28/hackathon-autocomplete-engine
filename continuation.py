@@ -23,7 +23,7 @@ CONTEXT_TOKENS = 12
 MAX_NGRAM_ORDER = 5
 MIN_PHRASE_COUNT = 50
 MIN_PHRASE_RATIO = 0.30
-GLOBAL_SCORE_WEIGHT = 0.02
+GLOBAL_SCORE_WEIGHT = 0.08
 
 class Topic(StrEnum):
     GENERAL = "general"
@@ -354,43 +354,48 @@ class NgramContinuation:
         candidates: list[tuple[str, float]],
         k: int = 5,
     ) -> list[ContinuationResult]:
-        """Re-rank current-word candidates using n-gram counts conditioned on the context."""
+        """Rank current-word candidates by P(word | context), backing off across orders."""
         tokens = tokenize(context)[-CONTEXT_TOKENS:]
-        context_scores: dict[str, tuple[float, int]] = {}
-        if len(tokens) >= 1:
-            attempted = min(MAX_NGRAM_ORDER, len(tokens) + 1)
-            for order in range(attempted, 1, -1):
-                context_prefix = " ".join(tokens[-(order - 1):]) if order > 1 else ""
-                matches = self.profile.matches_for(order, context_prefix)
-                if not matches:
-                    continue
-                total = sum(count for _, count in matches) or 1
-                discount = 0.5 ** (attempted - order)
-                for word, count in matches:
-                    if not word.startswith(prefix):
-                        continue
-                    score = (count / total) * discount * self.profile.word_boost(word)
-                    previous = context_scores.get(word)
-                    if previous is None or score > previous[0]:
-                        context_scores[word] = (score, order)
+        attempted = min(MAX_NGRAM_ORDER, len(tokens) + 1)
+        evidence: dict[str, dict[int, float]] = defaultdict(dict)
+        weights: dict[int, float] = {}
+        for order in range(attempted, 1, -1):
+            context_prefix = " ".join(tokens[-(order - 1):]) if order > 1 else ""
+            matches = self.profile.matches_for(order, context_prefix)
+            if not matches:
+                continue
+            total = sum(count for _, count in matches) or 1
+            weights[order] = 0.5 ** (attempted - order)
+            for word, count in matches:
+                if word.startswith(prefix):
+                    evidence[word][order] = count / total
+        weight_total = sum(weights.values()) or 1.0
+        max_global = max((score for _, score in candidates), default=0.0) or 1.0
 
         ranked = []
         for word, global_score in candidates:
-            hit = context_scores.get(word)
-            if hit:
-                ranked.append(ContinuationResult(
-                    word=word,
-                    score=hit[0] + global_score * GLOBAL_SCORE_WEIGHT,
-                    confidence=hit[0],
-                    source=f"context:ngram:{hit[1]}",
-                ))
+            parts = evidence.get(word, {})
+            if parts:
+                context_score = (
+                    sum(probability * weights[order] for order, probability in parts.items())
+                    / weight_total
+                )
+                best_order = max(parts, key=lambda order: parts[order] * weights[order])
+                source = f"context:ngram:{best_order}"
             else:
-                ranked.append(ContinuationResult(
-                    word=word,
-                    score=global_score * GLOBAL_SCORE_WEIGHT,
-                    confidence=0.0,
-                    source="trie",
-                ))
+                context_score = 0.0
+                source = "trie"
+            global_part = (
+                (global_score / max_global)
+                * GLOBAL_SCORE_WEIGHT
+                * self.profile.word_boost(word)
+            )
+            ranked.append(ContinuationResult(
+                word=word,
+                score=context_score + global_part,
+                confidence=context_score,
+                source=source,
+            ))
         ranked.sort(key=lambda item: (-item.score, item.word))
         return ranked[:k]
 

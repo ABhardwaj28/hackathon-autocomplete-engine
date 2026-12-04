@@ -11,6 +11,7 @@ import argparse
 import csv
 import gzip
 import json
+import math
 import re
 import shutil
 import time
@@ -46,6 +47,8 @@ SUBTITLES_URL = (
     "nytes1/subtitles-and-ads-of-550-films-with-acb-ratings"
 )
 MDN_BASE = "https://raw.githubusercontent.com/mdn/content/main/files/en-us/"
+NORVIG_BIGRAM_URL = "https://norvig.com/ngrams/count_2w.txt"
+WEB_BIGRAM_LOG_SCALE = 150
 
 GENERAL_WIKI_TITLES = [
     "Science", "Mathematics", "History", "Literature", "Economics",
@@ -303,6 +306,31 @@ def phrase_rows(raw_dir: Path) -> list[tuple[str, int, int]]:
     return [(keyword, count, word_counts.get(keyword, 0)) for keyword, count in ranked]
 
 
+def web_bigram_counts(raw_dir: Path) -> Counter:
+    """Load Norvig's web bigram counts, pinned for reproducible builds."""
+    pinned = raw_dir / "norvig_bigrams.tsv.gz"
+    if not pinned.exists():
+        source = download(NORVIG_BIGRAM_URL, raw_dir / "count_2w.txt")
+        pairs: dict[str, int] = {}
+        with source.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                gram, count_s = line.rsplit("\t", 1)
+                tokens = tokenize(gram)
+                if len(tokens) == 2:
+                    pair = " ".join(tokens)
+                    pairs[pair] = max(pairs.get(pair, 0), int(count_s))
+        write_gz_tsv(
+            pinned,
+            [f"{pair}\t{count}" for pair, count in sorted(pairs.items())],
+        )
+    counts: Counter = Counter()
+    with gzip.open(pinned, "rt", encoding="utf-8") as handle:
+        for line in handle:
+            gram, count_s = line.rstrip("\n").split("\t", 1)
+            counts[gram] = int(count_s)
+    return counts
+
+
 def build_words(raw_dir: Path, output_dir: Path) -> int:
     import wordfreq
 
@@ -390,6 +418,13 @@ user's laptop and is never sent to a network service.
   was unavailable at build time.
   https://en.wikipedia.org/
 
+- **Peter Norvig / Google Web Trillion Word Corpus** — 258,200 English bigram
+  counts (`count_2w.txt`), used as a log-scaled general-language baseline for
+  next-word context. The counts are derived from the Google Web Trillion Word
+  Corpus distributed by the Linguistic Data Consortium; Norvig's accompanying
+  code is MIT licensed. Attribution: Peter Norvig.
+  https://norvig.com/ngrams/
+
 - **OpenSubtitles-derived film subtitle corpus** (`nytes1/subtitles-and-ads-of-550-films-with-acb-ratings`)
   — informal n-gram sample. Kaggle dataset license: MIT. Original subtitles
   originate from the OpenSubtitles project and are attributed accordingly.
@@ -439,6 +474,15 @@ def main() -> None:
     formal_counts, formal_tokens = count_ngrams(general_texts, max_n=5)
     informal_counts, informal_tokens = count_ngrams(subtitle_texts(raw_dir), max_n=5)
 
+    web_counts = web_bigram_counts(raw_dir)
+    web_overlay = Counter()
+    for gram, count in web_counts.items():
+        scaled = int(math.log10(1 + count) * WEB_BIGRAM_LOG_SCALE)
+        if scaled > 0:
+            web_overlay[gram] = scaled
+    for counts in (formal_counts, informal_counts):
+        counts[2].update(web_overlay)
+
     write_gz_tsv(generated / "ngrams_formal.tsv.gz", ngram_lines(formal_counts))
     write_gz_tsv(generated / "ngrams_informal.tsv.gz", ngram_lines(informal_counts))
 
@@ -457,6 +501,7 @@ def main() -> None:
         "formal_tokens": formal_tokens,
         "informal_tokens": informal_tokens,
         "phrase_rows": len(phrases),
+        "web_bigrams": len(web_overlay),
     })
 
     write_notice(args.notice)
@@ -484,6 +529,8 @@ def main() -> None:
             "Domain term files exclude a built-in English stopword list.",
             "Pinned raw inputs in data/pinned make rebuilds reproducible without network.",
             "Unknown wordfreq words receive the documented score floor.",
+            "Web bigrams from Norvig are log-scaled into order-2 counts; corpus "
+            "counts still decide formality.",
         ],
         "sources": {
             str(path.relative_to(raw_dir)): {

@@ -36,12 +36,17 @@ class DataPipelineTests(unittest.TestCase):
             "Wikipedia extracts were truncated; formal n-grams are too small",
         )
 
+    def test_web_bigram_baseline_is_present(self) -> None:
+        manifest = json.loads((GENERATED / "manifest.json").read_text(encoding="utf-8"))
+        self.assertGreater(manifest["counts"]["web_bigrams"], 100_000)
+
     def test_notice_covers_sources(self) -> None:
         notice = (ROOT / "NOTICE.md").read_text(encoding="utf-8")
         for required in (
             "dwyl/english-words", "wordfreq", "Wikipedia", "OpenSubtitles",
             "MDN Web Docs", "Stack Exchange", "krishnadubeyyy",
             "Unlicense", "Apache-2.0", "CC-BY-SA", "MIT", "CC BY 4.0",
+            "Norvig",
         ):
             self.assertIn(required, notice)
 
@@ -53,6 +58,8 @@ class DataPipelineTests(unittest.TestCase):
             "stackexchange": "Stack Exchange",
             "subtitle": "OpenSubtitles",
             "suggestions": "krishnadubeyyy",
+            "norvig": "Norvig",
+            "count_2w": "Norvig",
         }
         for filename in manifest["sources"]:
             token = next((value for key, value in source_tokens.items()

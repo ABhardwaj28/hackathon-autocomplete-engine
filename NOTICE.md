@@ -20,6 +20,13 @@ user's laptop and is never sent to a network service.
   was unavailable at build time.
   https://en.wikipedia.org/
 
+- **Peter Norvig / Google Web Trillion Word Corpus** — 258,200 English bigram
+  counts (`count_2w.txt`), used as a log-scaled general-language baseline for
+  next-word context. The counts are derived from the Google Web Trillion Word
+  Corpus distributed by the Linguistic Data Consortium; Norvig's accompanying
+  code is MIT licensed. Attribution: Peter Norvig.
+  https://norvig.com/ngrams/
+
 - **OpenSubtitles-derived film subtitle corpus** (`nytes1/subtitles-and-ads-of-550-films-with-acb-ratings`)
   — informal n-gram sample. Kaggle dataset license: MIT. Original subtitles
   originate from the OpenSubtitles project and are attributed accordingly.

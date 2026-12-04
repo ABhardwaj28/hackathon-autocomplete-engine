@@ -79,6 +79,7 @@ data/pinned/                 scripts/build_data.py
   words_alpha.txt     ---->  data/words_popularity.tsv
   Wikipedia extracts  ---->  ngrams_formal.tsv.gz
   subtitle corpus     ---->  ngrams_informal.tsv.gz
+  Norvig web bigrams  ---->  order-2 baseline inside both n-gram tables
   MDN + StackExchange ---->  technology_terms.tsv.gz
   Wikipedia food      ---->  food_terms.tsv.gz
   Kaggle phrases      ---->  phrases.tsv.gz

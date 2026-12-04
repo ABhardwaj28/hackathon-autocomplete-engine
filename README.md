@@ -85,6 +85,9 @@ When you type part of a word, its ranking uses the words you already typed: the
 multi-word n-gram counts conditioned on that context come first, and global word
 frequency is only a small fallback. Debug output labels these suggestions
 `context:ngram:N` (N is 2–5); with no matching context they stay labelled `trie`.
+Context coverage comes from 258,200 web bigrams from Peter Norvig's Google Web
+Trillion Word Corpus sample, log-scaled into the order-2 tables alongside the
+Wikipedia/subtitle counts that still control formality. See `NOTICE.md`.
 With `scope=current-only`, completion stays purely global-frequency based.
 
 ## CLI, Testing & Linting
