@@ -31,7 +31,7 @@ async function injectAssistant(tabId) {
   await chrome.scripting.insertCSS({ target: { tabId }, files: ["content.css"] });
   await chrome.scripting.executeScript({
     target: { tabId },
-    files: ["config.js", "personalizer.js", "content.js"],
+    files: ["config.js", "personalizer.js", "smart-client.js", "content.js"],
   });
 }
 

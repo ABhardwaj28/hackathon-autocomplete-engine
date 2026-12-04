@@ -154,6 +154,13 @@ async function mockFetch(url) {
   };
 }
 
+global.SmartClient = {
+  available: () => false,
+  createSession: async () => null,
+  complete: async () => null,
+  merge: (_smart, fallback) => fallback || [],
+};
+
 global.chrome = {
   runtime: {
     id: "test-ext-id",
@@ -289,6 +296,12 @@ global.fetch = async (url) => {
     json: async () => ({ suggestions: [{ text: "apple", confidence: null, source: "trie" }] }),
   };
 };
+global.SmartClient = {
+  available: () => false,
+  createSession: async () => null,
+  complete: async () => null,
+  merge: (_smart, fallback) => fallback || [],
+};
 
 eval(fs.readFileSync("extension/content.js", "utf8"));
 (async () => {
@@ -301,8 +314,46 @@ eval(fs.readFileSync("extension/content.js", "utf8"));
 """
 
 
+SMART_CLIENT_HARNESS = r"""
+const assert = require("assert");
+const Smart = require("./extension/smart-client.js");
+const request = {
+  prefix: "ap", context: "the history of", topic: "general",
+  formality: "formal", scope: "include-next", k: 2,
+};
+assert.ok(Smart.buildPrompt(request).includes("Typed prefix: ap"));
+assert.deepStrictEqual(
+  Smart.validate('["apple", "apricot", "banana"]', request).map((s) => s.text),
+  ["apple", "apricot"],
+);
+assert.deepStrictEqual(
+  Smart.merge(
+    [{ text: "apple", source: "smart:local" }],
+    [{ text: "APPLE" }, { text: "apply" }],
+    2,
+  ).map((s) => s.text),
+  ["apple", "apply"],
+);
+(async () => {
+  const session = { prompt: async () => '["apply", "apple"]' };
+  const result = await Smart.complete(session, request, "", {}, {});
+  assert.deepStrictEqual(result.suggestions.map((s) => s.text), ["apply", "apple"]);
+})();
+"""
+
+
 @unittest.skipIf(NODE is None, "node is required for JS DOM tests")
 class ExtensionTests(unittest.TestCase):
+    def test_smart_client_contract(self) -> None:
+        result = subprocess.run(
+            [NODE, "-e", SMART_CLIENT_HARNESS],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_personalizer_and_universal_content_script(self) -> None:
         root = Path(__file__).resolve().parents[1]
         for script in (JS_HARNESS, STANDALONE_PAD_HARNESS):

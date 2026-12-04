@@ -286,6 +286,10 @@ def create_app(
     def personalizer_js() -> FileResponse:
         return FileResponse(EXTENSION_DIR / "personalizer.js")
 
+    @app.get("/smart-client.js")
+    def smart_client_js() -> FileResponse:
+        return FileResponse(EXTENSION_DIR / "smart-client.js")
+
     @app.get("/download/extension.zip")
     def download_extension_zip(request: Request) -> Response:
         public_origin = os.getenv("AA_PUBLIC_URL", "").strip().rstrip("/")

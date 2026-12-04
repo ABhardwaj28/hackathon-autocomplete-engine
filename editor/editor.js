@@ -272,15 +272,20 @@
     link.href = "./assistant-ui.css";
     document.head.appendChild(link);
 
-    const personalScript = document.createElement("script");
-    personalScript.src = "./personalizer.js";
-    personalScript.onload = () => {
-      const script = document.createElement("script");
-      script.src = "./assistant-ui.js";
-      script.onload = refreshStatus;
-      document.body.appendChild(script);
+    const smartScript = document.createElement("script");
+    smartScript.src = "./smart-client.js";
+    smartScript.onload = () => {
+      const personalScript = document.createElement("script");
+      personalScript.src = "./personalizer.js";
+      personalScript.onload = () => {
+        const script = document.createElement("script");
+        script.src = "./assistant-ui.js";
+        script.onload = refreshStatus;
+        document.body.appendChild(script);
+      };
+      document.body.appendChild(personalScript);
     };
-    document.body.appendChild(personalScript);
+    document.body.appendChild(smartScript);
   }
 
   for (const id of CONTROL_IDS) {

@@ -33,6 +33,7 @@ jobs:
           cp extension/content.css _site/assistant-ui.css
           cp extension/personalizer.js _site/personalizer.js
           cp extension/content.js _site/assistant-ui.js
+          cp extension/smart-client.js _site/smart-client.js
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3

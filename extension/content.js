@@ -19,6 +19,13 @@
     mergeSuggestions: (_local, remote, limit = 5) => (remote || []).slice(0, limit),
   };
 
+  const SMART = globalThis.SmartClient || {
+    available: () => false,
+    createSession: async () => null,
+    complete: async () => null,
+    merge: (_smart, fallback, limit = 5) => (fallback || []).slice(0, limit),
+  };
+
   const DEFAULT_API_BASE = globalThis.AA_DEFAULT_API || "http://127.0.0.1:8765";
   const PAGES_PAD_ORIGIN = "https://abhardwaj28.github.io";
   const PAGES_PAD_API = "https://autocomplete-writing-assistant.onrender.com";
@@ -90,6 +97,8 @@
   let acceptKey = "tab";
   let acceptKeyBySite = {};
   let smartMode = false;
+  let smartSession = null;
+  let smartInFlight = null;
   const SITE_PATTERN = `${window.location.origin}/*`;
   const lastLearnedByEl = new WeakMap();
 
@@ -473,6 +482,45 @@
     target.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
+  async function requestSmartSuggestions(query, seq) {
+    if (!smartMode) {
+      return;
+    }
+    const controller = new AbortController();
+    if (smartInFlight) {
+      smartInFlight.abort();
+    }
+    smartInFlight = controller;
+    try {
+      const result = await SMART.complete(
+        smartSession,
+        {
+          prefix: query.q,
+          context: query.context,
+          topic: settings.topic,
+          formality: settings.formality,
+          scope: settings.scope,
+          k: 5,
+        },
+        apiBase,
+        apiKey ? { "X-API-Key": apiKey } : {},
+        controller.signal,
+      );
+      if (!result || seq !== requestSeq || !suggestions.length) {
+        return;
+      }
+      const merged = SMART.merge(result.suggestions, suggestions, 5);
+      if (!merged.length) {
+        return;
+      }
+      suggestions = merged;
+      activeIndex = 0;
+      render();
+    } catch {
+      // Keep the fast result if the smart path fails.
+    }
+  }
+
   async function requestSuggestions() {
     const target = activeTarget;
     if (!target || !isEligibleTarget(target)) {
@@ -536,6 +584,7 @@
     suggestions = merged;
     activeIndex = 0;
     render();
+    requestSmartSuggestions(query, seq);
   }
 
   function scheduleSuggest() {
@@ -612,6 +661,11 @@
         acceptKey = stored.acceptKey || "tab";
         acceptKeyBySite = stored.acceptKeyBySite || {};
         smartMode = Boolean(stored.smartMode);
+        if (smartMode) {
+          SMART.createSession().then((session) => { smartSession = session; });
+        } else {
+          smartSession = null;
+        }
         resolveAcceptKey();
         personalModel = stored.personalModel || PERSONALIZER.createModel(false);
       } else {
@@ -665,6 +719,11 @@
       }
       if (changes.smartMode) {
         smartMode = Boolean(changes.smartMode.newValue);
+        if (smartMode) {
+          SMART.createSession().then((session) => { smartSession = session; });
+        } else {
+          smartSession = null;
+        }
       }
       window.dispatchEvent(new Event("aa-settings-updated"));
       if (changes.apiBase || changes.apiKey) {
@@ -700,6 +759,11 @@
     }
     if (typeof detail.smartMode === "boolean") {
       smartMode = detail.smartMode;
+      if (smartMode) {
+        SMART.createSession().then((session) => { smartSession = session; });
+      } else {
+        smartSession = null;
+      }
     }
     if (activeTarget && document.activeElement === activeTarget) {
       scheduleSuggest();

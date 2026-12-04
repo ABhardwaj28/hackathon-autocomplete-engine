@@ -130,6 +130,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.client.get("/assistant-ui.css").status_code, 200)
         self.assertEqual(self.client.get("/assistant-ui.js").status_code, 200)
         self.assertEqual(self.client.get("/personalizer.js").status_code, 200)
+        self.assertEqual(self.client.get("/smart-client.js").status_code, 200)
         self.assertIn("/download/extension.zip", page.text)
 
         import io

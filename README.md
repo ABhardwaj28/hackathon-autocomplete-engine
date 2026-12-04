@@ -104,7 +104,7 @@ python main.py query app -k 5
 
 pip install -e ".[dev,build]"
 ruff check .
-node --check editor/editor.js extension/config.js extension/personalizer.js extension/popup.js extension/content.js extension/background.js extension/theme-init.js
+node --check editor/editor.js extension/config.js extension/personalizer.js extension/smart-client.js extension/popup.js extension/content.js extension/background.js extension/theme-init.js
 pytest tests -v
 ```
 
