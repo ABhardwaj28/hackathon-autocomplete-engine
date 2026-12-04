@@ -3,7 +3,7 @@ FROM python:3.13-slim
 WORKDIR /app
 
 COPY pyproject.toml README.md NOTICE.md ./
-COPY autocomplete.py continuation.py main.py server.py ./
+COPY autocomplete.py continuation.py main.py server.py smart.py ./
 COPY scripts/ scripts/
 COPY editor/ editor/
 COPY extension/ extension/

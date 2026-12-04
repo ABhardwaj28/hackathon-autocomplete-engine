@@ -281,6 +281,55 @@ class ServerTests(unittest.TestCase):
             429,
         )
 
+    def test_smart_suggest_with_mocked_model(self) -> None:
+        trie = TrieIndex([("apple", 0.9), ("apply", 0.5)], k=5)
+        assistant = WritingAssistant(trie, ProfileRegistry(self.data_dir))
+        client = TestClient(
+            create_app(
+                assistant=assistant,
+                settings_path=self.settings_path,
+                data_dir=self.data_dir,
+                smart_model=lambda _prompt: '["apply", "apple"]',
+                smart_model_path="/tmp/model.gguf",
+            )
+        )
+
+        self.assertEqual(client.get("/health").status_code, 200)
+        status = client.get("/smart-status").json()
+        self.assertTrue(status["available"])
+        self.assertTrue(status["configured"])
+        self.assertEqual(status["runtime"], "server")
+
+        res = client.get("/smart-suggest", params={"q": "ap", "k": 2})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual([i["text"] for i in body["suggestions"]], ["apply", "apple"])
+        self.assertFalse(body["degraded"])
+        self.assertTrue(body["available"])
+        self.assertGreaterEqual(body["latency_ms"], 0.0)
+
+        plain = client.get("/suggest", params={"q": "ap", "k": 2}).json()
+        self.assertEqual([i["text"] for i in plain["suggestions"]], ["apple", "apply"])
+        self.assertNotIn("degraded", plain)
+
+    def test_smart_suggest_without_model_degrades(self) -> None:
+        client = TestClient(
+            create_app(
+                assistant=WritingAssistant(
+                    TrieIndex([("apple", 0.9)], k=5), ProfileRegistry(self.data_dir)
+                ),
+                settings_path=self.settings_path,
+                data_dir=self.data_dir,
+            )
+        )
+        status = client.get("/smart-status").json()
+        self.assertFalse(status["available"])
+        self.assertFalse(status["configured"])
+        body = client.get("/smart-suggest", params={"q": "ap", "k": 2}).json()
+        self.assertEqual([i["text"] for i in body["suggestions"]], ["apple"])
+        self.assertTrue(body["degraded"])
+        self.assertFalse(body["available"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

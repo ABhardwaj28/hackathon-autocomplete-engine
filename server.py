@@ -11,6 +11,7 @@ import threading
 import time
 import zipfile
 from collections import defaultdict, deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
@@ -30,6 +31,7 @@ from continuation import (
     Topic,
     WritingAssistant,
 )
+from smart import SmartAssistant, SmartRequest, SmartSuggestion
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -78,6 +80,24 @@ class SuggestResponse(BaseModel):
     scope: Scope
     presentation: Presentation
     debug: DebugMetrics | None = None
+
+
+class SmartSuggestItem(BaseModel):
+    text: str
+    source: str
+
+
+class SmartSuggestResponse(BaseModel):
+    suggestions: list[SmartSuggestItem]
+    degraded: bool
+    latency_ms: float
+    available: bool
+
+
+class SmartStatusResponse(BaseModel):
+    available: bool
+    configured: bool
+    runtime: str | None = None
 
 
 class SettingsStore:
@@ -163,6 +183,8 @@ def create_app(
     allow_remote: bool | None = None,
     rate_limit_per_min: int | None = None,
     bind_host: str | None = None,
+    smart_model: Callable[[str], str] | None = None,
+    smart_model_path: str | None = None,
 ) -> FastAPI:
     """Build the FastAPI app (localhost-restricted by default, configurable for cloud deploy)."""
     if assistant is None:
@@ -185,6 +207,12 @@ def create_app(
     )
     reported_host = bind_host or os.getenv("AA_HOST") or ("0.0.0.0" if remote else DEFAULT_HOST)
     limiter = RateLimiter(limit)
+    configured_model = (
+        os.getenv("AA_SMART_MODEL_PATH", "").strip()
+        if smart_model_path is None
+        else smart_model_path
+    )
+    smart_assistant = SmartAssistant()
 
     store = SettingsStore(settings_path)
     initial = store.load()
@@ -365,6 +393,73 @@ def create_app(
             scope=res.scope,
             presentation=res.presentation,
             debug=debug_payload,
+        )
+
+    @app.get(
+        "/smart-status",
+        response_model=SmartStatusResponse,
+        dependencies=[Depends(require_access)],
+    )
+    def smart_status() -> SmartStatusResponse:
+        return SmartStatusResponse(
+            available=smart_model is not None,
+            configured=bool(configured_model),
+            runtime="server" if smart_model is not None else None,
+        )
+
+    @app.get(
+        "/smart-suggest",
+        response_model=SmartSuggestResponse,
+        dependencies=[Depends(require_access)],
+    )
+    def smart_suggest(
+        q: Annotated[str, Query(max_length=MAX_PREFIX_LEN, pattern=r"^[A-Za-z']*$")] = "",
+        context: Annotated[str, Query(max_length=MAX_CONTEXT_LEN)] = "",
+        topic: Topic | None = None,
+        formality: Formality | None = None,
+        scope: Scope | None = None,
+        presentation: Presentation | None = None,
+        k: Annotated[int, Query(ge=1, le=MAX_K)] = MAX_K,
+    ) -> SmartSuggestResponse:
+        saved = store.load()
+        active_topic = topic or saved.topic
+        active_formality = formality or saved.formality
+        active_scope = scope or saved.scope
+        active_presentation = presentation or saved.presentation
+        request = SmartRequest(
+            prefix=q.lower(),
+            context=context,
+            topic=str(active_topic),
+            formality=str(active_formality),
+            scope=str(active_scope),
+            max_suggestions=k,
+        )
+
+        def fallback() -> list[SmartSuggestion]:
+            res = assistant.suggest(
+                prefix=request.prefix,
+                context=request.context,
+                topic=active_topic,
+                formality=active_formality,
+                scope=active_scope,
+                presentation=active_presentation,
+                k=k,
+            )
+            return [
+                SmartSuggestion(text=item.text, source=item.source or "fallback")
+                for item in res.suggestions
+            ]
+
+        model = smart_model or (lambda _prompt: "[]")
+        result = smart_assistant.complete(request, model, fallback)
+        return SmartSuggestResponse(
+            suggestions=[
+                SmartSuggestItem(text=item.text, source=item.source)
+                for item in result.suggestions
+            ],
+            degraded=result.degraded,
+            latency_ms=result.latency_ms,
+            available=smart_model is not None,
         )
 
     return app
