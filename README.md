@@ -5,6 +5,9 @@ n-gram and phrase continuations, a FastAPI service, and a Chrome Manifest V3
 extension with consent-based local personalization and optional universal site
 support.
 
+Ideas that are **not** committed scope — grammar correction, a coding assistant,
+and stronger accuracy options — are recorded in [`FUTURE_SCOPE.md`](FUTURE_SCOPE.md).
+
 ## Learn the code
 
 New here? Read [`docs/CODE_MAP.md`](docs/CODE_MAP.md). It groups every file by
